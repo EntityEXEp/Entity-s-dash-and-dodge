@@ -2,6 +2,7 @@ package com.entityexep.entitys_dodge;
 
 import org.slf4j.Logger;
 import com.entityexep.entitys_dodge.network.DodgeRequestPayload;
+import com.entityexep.entitys_dodge.network.StaminaSyncPayload;
 import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -20,6 +21,9 @@ public class EntitysDodge {
         DodgeAttachments.ATTACHMENT_TYPES.register(modEventBus);
 
         modEventBus.addListener(this::registerPayloads);
+        NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerLoggedIn);
+        NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerRespawn);
+        NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerChangedDimension);
         NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerTick);
         NeoForge.EVENT_BUS.addListener(DodgeEvents::onLivingIncomingDamage);
 
@@ -32,6 +36,11 @@ public class EntitysDodge {
                 DodgeRequestPayload.TYPE,
                 DodgeRequestPayload.STREAM_CODEC,
                 DodgeRequestPayload::handleOnServer
+        );
+        registrar.playToClient(
+                StaminaSyncPayload.TYPE,
+                StaminaSyncPayload.STREAM_CODEC,
+                StaminaSyncPayload::handleOnClient
         );
     }
 }
