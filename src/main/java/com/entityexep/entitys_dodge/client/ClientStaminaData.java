@@ -11,6 +11,9 @@ public class ClientStaminaData {
     private static int regenNeededTicks = 35;
     private static int delayTicks = 0;
 
+    private ClientStaminaData() {
+    }
+
     public static void updateFromServer(
             int newCharges,
             int newMaxCharges,
@@ -82,14 +85,18 @@ public class ClientStaminaData {
         return !initialized || charges > 0;
     }
 
+    public static boolean isRegenPaused() {
+        return delayTicks > 0;
+    }
+
     public static float getChargeFill(int index, float partialTick) {
         if (index < charges) {
             return 1.0F;
         }
-        if (index == charges && delayTicks == 0 && regenNeededTicks > 0) {
-            float smooth = (regenTicks >= prevRegenTicks)
-                    ? Mth.lerp(partialTick, prevRegenTicks, regenTicks)
-                    : regenTicks;
+        if (index == charges && regenNeededTicks > 0) {
+            float smooth = (delayTicks == 0 && regenTicks >= prevRegenTicks)
+                    ? Mth.lerp(partialTick, (float) prevRegenTicks, (float) regenTicks)
+                    : (float) regenTicks;
             return Mth.clamp(smooth / (float) regenNeededTicks, 0.0F, 1.0F);
         }
         return 0.0F;

@@ -1,6 +1,7 @@
 package com.entityexep.entitys_dodge;
 
 import org.slf4j.Logger;
+import com.entityexep.entitys_dodge.network.DodgeConfirmPayload;
 import com.entityexep.entitys_dodge.network.DodgeRequestPayload;
 import com.entityexep.entitys_dodge.network.StaminaSyncPayload;
 import com.mojang.logging.LogUtils;
@@ -41,6 +42,11 @@ public class EntitysDodge {
                 StaminaSyncPayload.TYPE,
                 StaminaSyncPayload.STREAM_CODEC,
                 StaminaSyncPayload::handleOnClient
+        );
+        registrar.playToClient(
+                DodgeConfirmPayload.TYPE,
+                DodgeConfirmPayload.STREAM_CODEC,
+                DodgeConfirmPayload::handleOnClient
         );
     }
 }

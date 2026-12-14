@@ -6,6 +6,9 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 public class DodgeAttachments {
+    private DodgeAttachments() {
+    }
+
     public static final DeferredRegister<AttachmentType<?>> ATTACHMENT_TYPES =
             DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, EntitysDodge.MODID);
 
@@ -15,7 +18,7 @@ public class DodgeAttachments {
             () -> AttachmentType.builder(() -> 0).build()
     );
 
-    // Short minimum delay between consecutive dodges in ticks
+    // Minimum delay between consecutive dodges in ticks
     public static final Supplier<AttachmentType<Integer>> COOLDOWN_TICKS = ATTACHMENT_TYPES.register(
             "cooldown_ticks",
             () -> AttachmentType.builder(() -> 0).build()
@@ -33,7 +36,7 @@ public class DodgeAttachments {
             () -> AttachmentType.builder(() -> 0).build()
     );
 
-    // Delay in ticks after dodging before stamina starts regenerating
+    // Delay in ticks after dodging before stamina continues regenerating
     public static final Supplier<AttachmentType<Integer>> STAMINA_DELAY_TICKS = ATTACHMENT_TYPES.register(
             "stamina_delay_ticks",
             () -> AttachmentType.builder(() -> 0).build()
@@ -49,5 +52,26 @@ public class DodgeAttachments {
     public static final Supplier<AttachmentType<Boolean>> PERFECT_DODGE_TRIGGERED = ATTACHMENT_TYPES.register(
             "perfect_dodge_triggered",
             () -> AttachmentType.builder(() -> false).build()
+    );
+
+    // Active ground-slide ticks and normalized horizontal direction for smooth flat dodging
+    public static final Supplier<AttachmentType<Integer>> SLIDE_TICKS = ATTACHMENT_TYPES.register(
+            "slide_ticks",
+            () -> AttachmentType.builder(() -> 0).build()
+    );
+
+    public static final Supplier<AttachmentType<Double>> SLIDE_DIR_X = ATTACHMENT_TYPES.register(
+            "slide_dir_x",
+            () -> AttachmentType.builder(() -> 0.0).build()
+    );
+
+    public static final Supplier<AttachmentType<Double>> SLIDE_DIR_Z = ATTACHMENT_TYPES.register(
+            "slide_dir_z",
+            () -> AttachmentType.builder(() -> 0.0).build()
+    );
+
+    public static final Supplier<AttachmentType<Double>> SLIDE_SPEED = ATTACHMENT_TYPES.register(
+            "slide_speed",
+            () -> AttachmentType.builder(() -> 0.0).build()
     );
 }

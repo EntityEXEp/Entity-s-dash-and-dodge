@@ -21,6 +21,8 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public class DodgeEvents {
+    private DodgeEvents() {
+    }
 
     public static double getArmorFactor(Player player) {
         return Math.min(1.0, Math.max(0, player.getArmorValue()) / 20.0);
@@ -28,10 +30,10 @@ public class DodgeEvents {
 
     public static int getEffectiveRegenTicks(Player player) {
         double ticks = Config.getBaseStaminaRegenTicks();
-        if (Config.ENABLE_ARMOR_WEIGHT.get()) {
+        if (Config.ENABLE_ARMOR_WEIGHT.getAsBoolean()) {
             ticks *= 1.0 + getArmorFactor(player) * Config.ARMOR_REGEN_PENALTY_MAX.get();
         }
-        if (Config.ENABLE_HUNGER_PENALTY.get()
+        if (Config.ENABLE_HUNGER_PENALTY.getAsBoolean()
                 && !player.isCreative()
                 && player.getFoodData().getFoodLevel() <= Config.WEAK_DODGE_HUNGER_THRESHOLD.get()) {
             ticks *= 1.25;
@@ -85,6 +87,11 @@ public class DodgeEvents {
             return;
         }
 
+        tickTimers(player);
+        tickStaminaRegen(player);
+    }
+
+    private static void tickTimers(ServerPlayer player) {
         int iFrames = player.getData(DodgeAttachments.IFRAME_TICKS);
         if (iFrames > 0) {
             int nextIFrames = iFrames - 1;
@@ -98,7 +105,9 @@ public class DodgeEvents {
         if (cooldown > 0) {
             player.setData(DodgeAttachments.COOLDOWN_TICKS, cooldown - 1);
         }
+    }
 
+    private static void tickStaminaRegen(ServerPlayer player) {
         int maxCharges = Config.MAX_STAMINA_CHARGES.get();
         int charges = player.getData(DodgeAttachments.STAMINA_CHARGES);
         if (charges < 0) {
@@ -151,11 +160,11 @@ public class DodgeEvents {
 
         event.setCanceled(true);
 
-        if (!Config.ENABLE_PERFECT_DODGE.get() || player.getData(DodgeAttachments.PERFECT_DODGE_TRIGGERED)) {
+        if (!Config.ENABLE_PERFECT_DODGE.getAsBoolean()
+                || Boolean.TRUE.equals(player.getData(DodgeAttachments.PERFECT_DODGE_TRIGGERED))) {
             return;
         }
 
-        // Only direct entities, projectiles, or explosions can trigger Perfect Dodge (prevents cactus/bush farming)
         boolean validPerfectSource = source.getEntity() != null
                 || source.getDirectEntity() != null
                 || source.is(DamageTypeTags.IS_EXPLOSION);
@@ -163,6 +172,10 @@ public class DodgeEvents {
             return;
         }
 
+        triggerPerfectDodge(player, source, event.getAmount());
+    }
+
+    private static void triggerPerfectDodge(ServerPlayer player, DamageSource source, float evadedDamage) {
         DodgeType dodgeType = parseDodgeType(player.getData(DodgeAttachments.LAST_DODGE_TYPE));
         int refund = Config.PERFECT_DODGE_STAMINA_REFUND.get();
         int speedTicks = Config.secondsToTicks(Config.PERFECT_DODGE_SPEED_SECONDS.get());
@@ -171,7 +184,7 @@ public class DodgeEvents {
                 player,
                 dodgeType,
                 source,
-                event.getAmount(),
+                evadedDamage,
                 refund,
                 speedTicks > 0
         );

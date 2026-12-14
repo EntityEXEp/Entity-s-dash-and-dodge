@@ -3,6 +3,9 @@ package com.entityexep.entitys_dodge;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 public class Config {
+    private Config() {
+    }
+
     private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
 
     public static final ModConfigSpec.DoubleValue DODGE_POWER;
@@ -16,6 +19,7 @@ public class Config {
     public static final ModConfigSpec.IntValue MAX_STAMINA_CHARGES;
     public static final ModConfigSpec.DoubleValue STAMINA_REGEN_SECONDS;
     public static final ModConfigSpec.DoubleValue STAMINA_REGEN_DELAY_SECONDS;
+    public static final ModConfigSpec.BooleanValue RESET_REGEN_ON_DODGE;
     public static final ModConfigSpec.BooleanValue INFINITE_STAMINA_IN_CREATIVE;
 
     public static final ModConfigSpec.BooleanValue ENABLE_HUNGER_PENALTY;
@@ -35,22 +39,22 @@ public class Config {
         BUILDER.push("dodge");
         DODGE_POWER = BUILDER
                 .comment("Base horizontal speed impulse of a dodge.")
-                .defineInRange("dodgePower", 1.05, 0.2, 3.0);
+                .defineInRange("dodgePower", 1.15, 0.2, 3.0);
         ROLL_FORWARD_MULTIPLIER = BUILDER
                 .comment("Speed multiplier when performing a forward roll.")
                 .defineInRange("rollForwardMultiplier", 1.10, 0.5, 2.0);
         DODGE_UPWARD_LIFT = BUILDER
-                .comment("Small upward hop on ground so friction does not stop the dodge.")
-                .defineInRange("dodgeUpwardLift", 0.22, 0.0, 1.0);
+                .comment("Tiny upward lift on ground to clear initial block friction without a high hop.")
+                .defineInRange("dodgeUpwardLift", 0.10, 0.0, 1.0);
         COOLDOWN_SECONDS = BUILDER
-                .comment("Minimum delay between consecutive dodges, in seconds.")
-                .defineInRange("cooldownSeconds", 0.30, 0.05, 10.0);
+                .comment("Minimum time between dodge starts, in seconds (includes dodge motion time).")
+                .defineInRange("cooldownSeconds", 1.15, 0.05, 10.0);
         ALLOW_IN_AIR = BUILDER
                 .comment("Allow dodging while airborne.")
                 .define("allowInAir", true);
         AIR_DODGE_MULTIPLIER = BUILDER
-                .comment("Force multiplier when dodging mid-air.")
-                .defineInRange("airDodgeMultiplier", 0.75, 0.1, 2.0);
+                .comment("Force multiplier when dodging mid-air (lower than 1.0 because air has less drag than ground).")
+                .defineInRange("airDodgeMultiplier", 0.45, 0.1, 2.0);
         BACKSTEP_WHEN_STILL = BUILDER
                 .comment("Dodge backward if no movement key is pressed.")
                 .define("backstepWhenStill", true);
@@ -64,8 +68,11 @@ public class Config {
                 .comment("Time in seconds to recharge one stamina arrow.")
                 .defineInRange("staminaRegenSeconds", 1.75, 0.25, 15.0);
         STAMINA_REGEN_DELAY_SECONDS = BUILDER
-                .comment("Pause in seconds after dodging before stamina starts recharging.")
-                .defineInRange("staminaRegenDelaySeconds", 0.60, 0.0, 5.0);
+                .comment("Brief pause in seconds after dodging before stamina resumes recharging.")
+                .defineInRange("staminaRegenDelaySeconds", 0.35, 0.0, 5.0);
+        RESET_REGEN_ON_DODGE = BUILDER
+                .comment("If true, dodging resets current partial arrow recharge progress back to 0.")
+                .define("resetRegenOnDodge", false);
         INFINITE_STAMINA_IN_CREATIVE = BUILDER
                 .comment("If true, dodging in Creative mode does not consume stamina.")
                 .define("infiniteStaminaInCreative", false);
