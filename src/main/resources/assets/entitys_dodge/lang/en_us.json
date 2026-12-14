@@ -1,13 +1,15 @@
 {
-  "itemGroup.entitys_dodge": "Example Mod Tab",
-  "block.entitys_dodge.example_block": "Example Block",
-  "item.entitys_dodge.example_item": "Example Item",
+  "key.categories.entitys_dodge": "Entity's Dodge",
+  "key.entitys_dodge.dodge": "Dodge",
 
-  "entitys_dodge.configuration.title": "Entity's Dodge Configs",
-  "entitys_dodge.configuration.section.entitys_dodge.common.toml": "Entity's Dodge Configs",
-  "entitys_dodge.configuration.section.entitys_dodge.common.toml.title": "Entity's Dodge Configs",
-  "entitys_dodge.configuration.items": "Item List",
-  "entitys_dodge.configuration.logDirtBlock": "Log Dirt Block",
-  "entitys_dodge.configuration.magicNumberIntroduction": "Magic Number Text",
-  "entitys_dodge.configuration.magicNumber": "Magic Number"
+  "entitys_dodge.configuration.title": "Entity's Dodge Config",
+  "entitys_dodge.configuration.section.entitys_dodge.common.toml": "Dodge Settings",
+  "entitys_dodge.configuration.section.entitys_dodge.common.toml.title": "Dodge Settings",
+  "entitys_dodge.configuration.dodgePower": "Dodge Power",
+  "entitys_dodge.configuration.dodgeUpwardLift": "Ground Dodge Upward Lift",
+  "entitys_dodge.configuration.iFrameTicks": "Invincibility Frames (Ticks)",
+  "entitys_dodge.configuration.cooldownTicks": "Dodge Cooldown (Ticks)",
+  "entitys_dodge.configuration.allowInAir": "Allow Air Dodge",
+  "entitys_dodge.configuration.airDodgeMultiplier": "Air Dodge Force Multiplier",
+  "entitys_dodge.configuration.backstepWhenStill": "Backstep When Standing Still"
 }

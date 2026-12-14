@@ -1,42 +1,37 @@
 package com.entityexep.entitys_dodge;
 
-import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
-
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.Item;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
-// An example config class. This is not required, but it's a good idea to have one to keep your config organized.
-// Demonstrates how to use Neo's config APIs
 public class Config {
     private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
 
-    public static final ModConfigSpec.BooleanValue LOG_DIRT_BLOCK = BUILDER
-            .comment("Whether to log the dirt block on common setup")
-            .define("logDirtBlock", true);
+    public static final ModConfigSpec.DoubleValue DODGE_POWER = BUILDER
+            .comment("Horizontal speed impulse of a dodge.")
+            .defineInRange("dodgePower", 1.1, 0.2, 3.0);
 
-    public static final ModConfigSpec.IntValue MAGIC_NUMBER = BUILDER
-            .comment("A magic number")
-            .defineInRange("magicNumber", 42, 0, Integer.MAX_VALUE);
+    public static final ModConfigSpec.DoubleValue DODGE_UPWARD_LIFT = BUILDER
+            .comment("Small upward hop on ground so friction does not stop the dodge.")
+            .defineInRange("dodgeUpwardLift", 0.22, 0.0, 1.0);
 
-    public static final ModConfigSpec.ConfigValue<String> MAGIC_NUMBER_INTRODUCTION = BUILDER
-            .comment("What you want the introduction message to be for the magic number")
-            .define("magicNumberIntroduction", "The magic number is... ");
+    public static final ModConfigSpec.IntValue IFRAME_TICKS = BUILDER
+            .comment("Invincibility frames duration in ticks (20 ticks = 1 second). Set 0 to disable.")
+            .defineInRange("iFrameTicks", 7, 0, 40);
 
-    // a list of strings that are treated as resource locations for items
-    public static final ModConfigSpec.ConfigValue<List<? extends String>> ITEM_STRINGS = BUILDER
-            .comment("A list of items to log on common setup.")
-            .defineListAllowEmpty("items", List.of("minecraft:iron_ingot"), () -> "", Config::validateItemName);
+    public static final ModConfigSpec.IntValue COOLDOWN_TICKS = BUILDER
+            .comment("Cooldown between dodges in ticks (20 ticks = 1 second).")
+            .defineInRange("cooldownTicks", 18, 1, 200);
+
+    public static final ModConfigSpec.BooleanValue ALLOW_IN_AIR = BUILDER
+            .comment("Allow dodging while airborne.")
+            .define("allowInAir", true);
+
+    public static final ModConfigSpec.DoubleValue AIR_DODGE_MULTIPLIER = BUILDER
+            .comment("Force multiplier when dodging mid-air.")
+            .defineInRange("airDodgeMultiplier", 0.75, 0.1, 2.0);
+
+    public static final ModConfigSpec.BooleanValue BACKSTEP_WHEN_STILL = BUILDER
+            .comment("Dodge backward if no movement key is pressed.")
+            .define("backstepWhenStill", true);
 
     static final ModConfigSpec SPEC = BUILDER.build();
-
-    private static boolean validateItemName(final Object obj) {
-        return obj instanceof String itemName && BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(itemName));
-    }
 }
