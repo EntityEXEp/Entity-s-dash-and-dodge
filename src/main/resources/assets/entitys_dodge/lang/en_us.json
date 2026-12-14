@@ -3,13 +3,40 @@
   "key.entitys_dodge.dodge": "Dodge",
 
   "entitys_dodge.configuration.title": "Entity's Dodge Config",
-  "entitys_dodge.configuration.section.entitys_dodge.common.toml": "Dodge Settings",
-  "entitys_dodge.configuration.section.entitys_dodge.common.toml.title": "Dodge Settings",
-  "entitys_dodge.configuration.dodgePower": "Dodge Power",
-  "entitys_dodge.configuration.dodgeUpwardLift": "Ground Dodge Upward Lift",
-  "entitys_dodge.configuration.iFrameTicks": "Invincibility Frames (Ticks)",
-  "entitys_dodge.configuration.cooldownTicks": "Dodge Cooldown (Ticks)",
+  "entitys_dodge.configuration.section.entitys_dodge.common.toml": "Gameplay & Balance",
+  "entitys_dodge.configuration.section.entitys_dodge.common.toml.title": "Gameplay & Balance",
+
+  "entitys_dodge.configuration.dodge": "Basic Dodge",
+  "entitys_dodge.configuration.dodge.title": "Basic Dodge",
+  "entitys_dodge.configuration.dodgePower": "Dodge Speed",
+  "entitys_dodge.configuration.rollForwardMultiplier": "Forward Roll Multiplier",
+  "entitys_dodge.configuration.dodgeUpwardLift": "Ground Dodge Hop",
+  "entitys_dodge.configuration.cooldownSeconds": "Delay Between Dodges (Seconds)",
   "entitys_dodge.configuration.allowInAir": "Allow Air Dodge",
-  "entitys_dodge.configuration.airDodgeMultiplier": "Air Dodge Force Multiplier",
-  "entitys_dodge.configuration.backstepWhenStill": "Backstep When Standing Still"
+  "entitys_dodge.configuration.airDodgeMultiplier": "Air Dodge Multiplier",
+  "entitys_dodge.configuration.backstepWhenStill": "Backstep When Standing Still",
+
+  "entitys_dodge.configuration.stamina": "Stamina",
+  "entitys_dodge.configuration.stamina.title": "Stamina",
+  "entitys_dodge.configuration.maxStaminaCharges": "Max Stamina Arrows",
+  "entitys_dodge.configuration.staminaRegenSeconds": "Arrow Regen Time (Seconds)",
+  "entitys_dodge.configuration.staminaRegenDelaySeconds": "Pause Before Regen (Seconds)",
+  "entitys_dodge.configuration.infiniteStaminaInCreative": "Infinite Stamina in Creative",
+
+  "entitys_dodge.configuration.survival": "Survival (Hunger & Armor)",
+  "entitys_dodge.configuration.survival.title": "Survival (Hunger & Armor)",
+  "entitys_dodge.configuration.enableHungerPenalty": "Enable Hunger Penalty",
+  "entitys_dodge.configuration.weakDodgeHungerThreshold": "Weak Dodge Hunger Threshold",
+  "entitys_dodge.configuration.weakDodgeMultiplier": "Weak Dodge Power Multiplier",
+  "entitys_dodge.configuration.blockDodgeHungerThreshold": "Block Dodge Hunger Threshold",
+  "entitys_dodge.configuration.enableArmorWeight": "Enable Armor Weight",
+  "entitys_dodge.configuration.armorPowerPenaltyMax": "Max Armor Speed Penalty",
+  "entitys_dodge.configuration.armorRegenPenaltyMax": "Max Armor Regen Slowdown",
+
+  "entitys_dodge.configuration.perfect_dodge": "i-Frames & Perfect Dodge",
+  "entitys_dodge.configuration.perfect_dodge.title": "i-Frames & Perfect Dodge",
+  "entitys_dodge.configuration.iFrameSeconds": "i-Frames Duration (Seconds)",
+  "entitys_dodge.configuration.enablePerfectDodge": "Enable Perfect Dodge",
+  "entitys_dodge.configuration.perfectDodgeStaminaRefund": "Stamina Refund on Perfect Dodge",
+  "entitys_dodge.configuration.perfectDodgeSpeedSeconds": "Speed Boost Duration (Seconds)"
 }
