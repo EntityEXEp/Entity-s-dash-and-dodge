@@ -91,3 +91,10 @@ Adds responsive directional dodging, invincibility frames, and a clean arrow-bas
 # stop your mod loading on the server for example.
 #[features.${mod_id}]
 #openGLVersion="[3.2,)"
+
+[[dependencies.${mod_id}]]
+    modId="player_animation_library"
+    type="required"
+    versionRange="[1.1.6,)"
+    ordering="NONE"
+    side="CLIENT"
