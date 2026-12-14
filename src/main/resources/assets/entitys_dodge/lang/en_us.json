@@ -5,6 +5,8 @@
   "entitys_dodge.configuration.title": "Entity's Dodge Config",
   "entitys_dodge.configuration.section.entitys_dodge.common.toml": "Gameplay & Balance",
   "entitys_dodge.configuration.section.entitys_dodge.common.toml.title": "Gameplay & Balance",
+  "entitys_dodge.configuration.section.entitys_dodge.client.toml": "HUD & Visuals",
+  "entitys_dodge.configuration.section.entitys_dodge.client.toml.title": "HUD & Visuals",
 
   "entitys_dodge.configuration.dodge": "Basic Dodge",
   "entitys_dodge.configuration.dodge.title": "Basic Dodge",
@@ -38,5 +40,14 @@
   "entitys_dodge.configuration.iFrameSeconds": "i-Frames Duration (Seconds)",
   "entitys_dodge.configuration.enablePerfectDodge": "Enable Perfect Dodge",
   "entitys_dodge.configuration.perfectDodgeStaminaRefund": "Stamina Refund on Perfect Dodge",
-  "entitys_dodge.configuration.perfectDodgeSpeedSeconds": "Speed Boost Duration (Seconds)"
+  "entitys_dodge.configuration.perfectDodgeSpeedSeconds": "Speed Boost Duration (Seconds)",
+
+  "entitys_dodge.configuration.hud": "Stamina HUD",
+  "entitys_dodge.configuration.hud.title": "Stamina HUD",
+  "entitys_dodge.configuration.showStaminaHud": "Show Stamina HUD",
+  "entitys_dodge.configuration.hideHudWhenFull": "Hide HUD When Full",
+  "entitys_dodge.configuration.hudPosition": "HUD Position",
+  "entitys_dodge.configuration.arrowTheme": "Arrow Color Theme",
+  "entitys_dodge.configuration.hudOffsetX": "Horizontal Offset (X)",
+  "entitys_dodge.configuration.hudOffsetY": "Vertical Offset (Y)"
 }
