@@ -27,7 +27,11 @@ sourceSets.main.resources {
 }
 
 repositories {
-    // Add here additional repositories if required by some of the dependencies below.
+    mavenCentral()
+    maven {
+        name = "RedlanceMinecraft"
+        url = uri("https://repo.redlance.org/public")
+    }
 }
 
 base {
@@ -122,6 +126,33 @@ dependencies {
     // compileOnly "mezz.jei:jei-${mc_version}-neoforge-api:${jei_version}"
     // We add the full version to localRuntime, not runtimeOnly, so that we do not publish a dependency on it
     // localRuntime "mezz.jei:jei-${mc_version}-neoforge:${jei_version}"
+   dependencies {
+    implementation("com.zigythebird.playeranim:PlayerAnimationLibNeo:${pal_version}") {
+        exclude group: 'com.google.code.gson'
+        exclude group: 'org.slf4j'
+        exclude group: 'it.unimi.dsi'
+        exclude group: 'io.netty'
+        exclude group: 'com.google.guava'
+        exclude group: 'org.joml'
+        exclude group: 'org.apache.commons'
+        exclude group: 'commons-io'
+        exclude group: 'commons-codec'
+        exclude group: 'org.apache.logging.log4j'
+        exclude group: 'com.mojang'
+        exclude group: 'org.lwjgl'
+        exclude group: 'net.java.dev.jna'
+        exclude group: 'com.ibm.icu'
+        exclude group: 'com.github.oshi'
+        exclude group: 'org.apache.httpcomponents'
+        exclude group: 'net.sf.jopt-simple'
+        exclude group: 'org.lz4'
+        exclude group: 'com.google.code.findbugs'
+        exclude group: 'com.google.errorprone'
+        exclude group: 'com.google.j2objc'
+        exclude group: 'org.checkerframework'
+        exclude group: 'ca.weblite'
+    }
+}
 
     // Example mod dependency using a mod jar from ./libs with a flat dir repository
     // This maps to ./libs/coolmod-${mc_version}-${coolmod_version}.jar
