@@ -1,13 +1,14 @@
 package com.entityexep.entitys_dodge.client;
 
-import com.entityexep.entitys_dodge.Config;
 import com.entityexep.entitys_dodge.api.DodgeType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 public class ClientDodgeHandler {
+    private static final int REQUEST_TIMEOUT_TICKS = 8;
+
     private static int clientCooldownTicks = 0;
+    private static int pendingRequestTicks = 0;
 
     private ClientDodgeHandler() {
     }
@@ -25,7 +26,8 @@ public class ClientDodgeHandler {
             return;
         }
 
-        clientCooldownTicks = Config.getCooldownTicks();
+        clientCooldownTicks = ClientStaminaData.getCooldownTicks();
+        pendingRequestTicks = 0;
 
         double vy = onGround
                 ? Math.max(player.getDeltaMovement().y, upwardLift)
@@ -37,21 +39,25 @@ public class ClientDodgeHandler {
         }
     }
 
-    public static void onClientTickPre(ClientTickEvent.Pre event) {
-        if (!Minecraft.getInstance().isPaused() && clientCooldownTicks > 0) {
+    public static void onClientTickPost() {
+        if (clientCooldownTicks > 0) {
             clientCooldownTicks--;
+        }
+        if (pendingRequestTicks > 0) {
+            pendingRequestTicks--;
         }
     }
 
-    public static void onClientTickPost(LocalPlayer player) {
-        // Reserved for camera animations in the next stage
+    public static void markDodgeRequested() {
+        pendingRequestTicks = REQUEST_TIMEOUT_TICKS;
     }
 
-    public static boolean isOnCooldown() {
-        return clientCooldownTicks > 0;
+    public static boolean isDodgeBlocked() {
+        return clientCooldownTicks > 0 || pendingRequestTicks > 0;
     }
 
     public static void clear() {
         clientCooldownTicks = 0;
+        pendingRequestTicks = 0;
     }
 }
