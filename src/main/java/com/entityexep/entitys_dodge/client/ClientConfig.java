@@ -24,6 +24,8 @@ public class ClientConfig {
     public static final ModConfigSpec.EnumValue<CameraMode> CAMERA_MODE;
     public static final ModConfigSpec.BooleanValue CAMERA_FIRST_PERSON_ONLY;
 
+    public static final ModConfigSpec.BooleanValue SHOW_TIME_IN_TICKS;
+
     static {
         BUILDER.push("hud");
         SHOW_STAMINA_HUD = BUILDER
@@ -72,11 +74,17 @@ public class ClientConfig {
                 .comment("Apply dodge camera motion only in first-person view.")
                 .define("cameraFirstPersonOnly", true);
         BUILDER.pop();
+
+        BUILDER.push("ui");
+        SHOW_TIME_IN_TICKS = BUILDER
+                .comment("Display time durations in ticks (1 s = 20 ticks) instead of seconds in the config screen.")
+                .define("showTimeInTicks", false);
+        BUILDER.pop();
     }
 
     public static final ModConfigSpec SPEC = BUILDER.build();
 
-    private static boolean isValidHex(Object obj) {
+    public static boolean isValidHex(Object obj) {
         if (!(obj instanceof String raw)) {
             return false;
         }
