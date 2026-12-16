@@ -6,6 +6,7 @@ import com.entityexep.entitys_dodge.client.ClientDodgeHandler;
 import com.entityexep.entitys_dodge.client.ClientStaminaData;
 import com.entityexep.entitys_dodge.client.DodgeAnimationHandler;
 import com.entityexep.entitys_dodge.client.DodgeCameraHandler;
+import com.entityexep.entitys_dodge.client.DodgeConfigScreen;
 import com.entityexep.entitys_dodge.client.HudTextureRegistry;
 import com.entityexep.entitys_dodge.client.StaminaHudOverlay;
 import com.entityexep.entitys_dodge.network.DodgeRequestPayload;
@@ -24,7 +25,6 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
@@ -45,7 +45,7 @@ public class EntitysDodgeClient {
 
     public EntitysDodgeClient(IEventBus modEventBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
-        container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+        container.registerExtensionPoint(IConfigScreenFactory.class, (modContainer, parent) -> new DodgeConfigScreen(parent));
 
         DodgeAnimationHandler.init();
 

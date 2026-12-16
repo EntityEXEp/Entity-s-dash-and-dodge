@@ -13,7 +13,7 @@
   "entitys_dodge.configuration.dodgePower": "Dodge Speed",
   "entitys_dodge.configuration.rollForwardMultiplier": "Forward Roll Multiplier",
   "entitys_dodge.configuration.dodgeUpwardLift": "Ground Dodge Hop",
-  "entitys_dodge.configuration.cooldownSeconds": "Cooldown Between Dodges (Seconds)",
+  "entitys_dodge.configuration.cooldownSeconds": "Cooldown Between Dodges",
   "entitys_dodge.configuration.allowInAir": "Allow Air Dodge",
   "entitys_dodge.configuration.airDodgeMultiplier": "Air Dodge Multiplier",
   "entitys_dodge.configuration.allowInWater": "Allow Water Dodge",
@@ -23,8 +23,8 @@
   "entitys_dodge.configuration.stamina": "Stamina",
   "entitys_dodge.configuration.stamina.title": "Stamina",
   "entitys_dodge.configuration.maxStaminaCharges": "Max Stamina Arrows",
-  "entitys_dodge.configuration.staminaRegenSeconds": "Arrow Regen Time (Seconds)",
-  "entitys_dodge.configuration.staminaRegenDelaySeconds": "Pause Before Regen (Seconds)",
+  "entitys_dodge.configuration.staminaRegenSeconds": "Arrow Regen Time",
+  "entitys_dodge.configuration.staminaRegenDelaySeconds": "Pause Before Regen",
   "entitys_dodge.configuration.resetRegenOnDodge": "Reset Regen Progress on Dodge",
   "entitys_dodge.configuration.infiniteStaminaInCreative": "Infinite Stamina in Creative",
 
@@ -40,10 +40,10 @@
 
   "entitys_dodge.configuration.perfect_dodge": "i-Frames & Perfect Dodge",
   "entitys_dodge.configuration.perfect_dodge.title": "i-Frames & Perfect Dodge",
-  "entitys_dodge.configuration.iFrameSeconds": "i-Frames Duration (Seconds)",
+  "entitys_dodge.configuration.iFrameSeconds": "i-Frames Duration",
   "entitys_dodge.configuration.enablePerfectDodge": "Enable Perfect Dodge",
   "entitys_dodge.configuration.perfectDodgeStaminaRefund": "Stamina Refund on Perfect Dodge",
-  "entitys_dodge.configuration.perfectDodgeSpeedSeconds": "Speed Boost Duration (Seconds)",
+  "entitys_dodge.configuration.perfectDodgeSpeedSeconds": "Speed Boost Duration",
 
   "entitys_dodge.configuration.hud": "Stamina HUD",
   "entitys_dodge.configuration.hud.title": "Stamina HUD",
@@ -63,5 +63,40 @@
   "entitys_dodge.configuration.camera": "Dodge Camera",
   "entitys_dodge.configuration.camera.title": "Dodge Camera",
   "entitys_dodge.configuration.cameraMode": "Camera Motion Mode",
-  "entitys_dodge.configuration.cameraFirstPersonOnly": "First-Person Camera Effects Only"
+  "entitys_dodge.configuration.cameraFirstPersonOnly": "First-Person Camera Effects Only",
+
+  "entitys_dodge.configuration.ui": "Config Screen",
+  "entitys_dodge.configuration.ui.title": "Config Screen",
+  "entitys_dodge.configuration.showTimeInTicks": "Display Time in Ticks",
+
+  "entitys_dodge.config_screen.tab.gameplay": "Gameplay & Balance",
+  "entitys_dodge.config_screen.tab.hud": "HUD & Visuals",
+  "entitys_dodge.config_screen.units.seconds": "Units: Seconds",
+  "entitys_dodge.config_screen.units.ticks": "Units: Ticks",
+  "entitys_dodge.config_screen.units.tooltip": "Switch time sliders between seconds and game ticks (1 s = 20 ticks).",
+  "entitys_dodge.config_screen.multiplayer_notice": "Multiplayer: Gameplay options are synced from the server.",
+  "entitys_dodge.config_screen.reset_tooltip": "Reset to default: %s",
+  "entitys_dodge.config_screen.reset_tab": "Reset Tab",
+  "entitys_dodge.config_screen.cancel": "Cancel",
+  "entitys_dodge.config_screen.save_done": "Save & Done",
+  "entitys_dodge.config_screen.default_line": "Default: %s",
+
+  "entitys_dodge.enum.hudposition.right_of_hotbar": "Right of Hotbar",
+  "entitys_dodge.enum.hudposition.above_food": "Above Food",
+  "entitys_dodge.enum.hudposition.above_health": "Above Health",
+  "entitys_dodge.enum.hudposition.below_crosshair": "Below Crosshair",
+
+  "entitys_dodge.enum.arrowtheme.cyan": "Cyan",
+  "entitys_dodge.enum.arrowtheme.gold": "Gold",
+  "entitys_dodge.enum.arrowtheme.emerald": "Emerald",
+  "entitys_dodge.enum.arrowtheme.crimson": "Crimson",
+  "entitys_dodge.enum.arrowtheme.amethyst": "Amethyst",
+  "entitys_dodge.enum.arrowtheme.copper": "Copper",
+  "entitys_dodge.enum.arrowtheme.ice": "Ice",
+  "entitys_dodge.enum.arrowtheme.white": "White",
+  "entitys_dodge.enum.arrowtheme.custom": "Custom (#RRGGBB)",
+
+  "entitys_dodge.enum.cameramode.stable": "Stable",
+  "entitys_dodge.enum.cameramode.subtle": "Subtle",
+  "entitys_dodge.enum.cameramode.full_roll": "Full Roll"
 }
