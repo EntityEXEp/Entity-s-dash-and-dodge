@@ -1,13 +1,10 @@
 package com.entityexep.entitys_dodge.network;
 
 import com.entityexep.entitys_dodge.EntitysDodge;
-import com.entityexep.entitys_dodge.api.DodgeType;
-import com.entityexep.entitys_dodge.client.ClientDodgeHandler;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record DodgeConfirmPayload(
         int dodgeTypeOrdinal,
@@ -16,6 +13,7 @@ public record DodgeConfirmPayload(
         double dirZ,
         double power,
         double upwardLift,
+        int cooldownTicks,
         boolean onGround,
         boolean inWater,
         boolean swimming
@@ -34,6 +32,7 @@ public record DodgeConfirmPayload(
         buf.writeDouble(payload.dirZ());
         buf.writeDouble(payload.power());
         buf.writeDouble(payload.upwardLift());
+        buf.writeInt(payload.cooldownTicks());
         buf.writeBoolean(payload.onGround());
         buf.writeBoolean(payload.inWater());
         buf.writeBoolean(payload.swimming());
@@ -47,6 +46,7 @@ public record DodgeConfirmPayload(
                 buf.readDouble(),
                 buf.readDouble(),
                 buf.readDouble(),
+                buf.readInt(),
                 buf.readBoolean(),
                 buf.readBoolean(),
                 buf.readBoolean()
@@ -56,21 +56,5 @@ public record DodgeConfirmPayload(
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
-    }
-
-    public static void handleOnClient(DodgeConfirmPayload payload, IPayloadContext context) {
-        DodgeType[] values = DodgeType.values();
-        int idx = Math.clamp(payload.dodgeTypeOrdinal(), 0, values.length - 1);
-        ClientDodgeHandler.startDodge(
-                values[idx],
-                payload.dirX(),
-                payload.dirY(),
-                payload.dirZ(),
-                payload.power(),
-                payload.upwardLift(),
-                payload.onGround(),
-                payload.inWater(),
-                payload.swimming()
-        );
     }
 }

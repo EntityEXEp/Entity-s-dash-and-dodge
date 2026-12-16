@@ -34,6 +34,7 @@
   "entitys_dodge.configuration.maxStaminaCharges": "Maks. liczba strzałek staminy",
   "entitys_dodge.configuration.staminaRegenSeconds": "Czas ładowania 1 strzałki",
   "entitys_dodge.configuration.staminaRegenDelaySeconds": "Pauza przed regeneracją",
+  "entitys_dodge.configuration.exhaustedRegenDelaySeconds": "Pauza po wyczerpaniu staminy",
   "entitys_dodge.configuration.resetRegenOnDodge": "Resetuj postęp ładowania przy uniku",
   "entitys_dodge.configuration.infiniteStaminaInCreative": "Nieskończona stamina na Creative",
 

@@ -20,6 +20,7 @@ public class ClientDodgeHandler {
             double dirZ,
             double power,
             double upwardLift,
+            int cooldownTicks,
             boolean onGround,
             boolean inWater,
             boolean swimming
@@ -29,7 +30,7 @@ public class ClientDodgeHandler {
             return;
         }
 
-        clientCooldownTicks = ClientStaminaData.getCooldownTicks();
+        clientCooldownTicks = cooldownTicks > 0 ? cooldownTicks : ClientStaminaData.getCooldownTicks();
         pendingRequestTicks = 0;
 
         double vy;

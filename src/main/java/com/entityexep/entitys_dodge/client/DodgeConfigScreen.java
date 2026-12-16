@@ -29,6 +29,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 public class DodgeConfigScreen extends Screen {
+    private static final String CONFIG_KEY_PREFIX = "entitys_dodge.configuration.";
     private static final int HEADER_HEIGHT = 56;
     private static final int FOOTER_HEIGHT = 36;
     private static final int ITEM_HEIGHT = 25;
@@ -54,7 +55,7 @@ public class DodgeConfigScreen extends Screen {
     private Button doneButton;
 
     public DodgeConfigScreen(Screen parent) {
-        super(Component.translatable("entitys_dodge.configuration.title"));
+        super(Component.translatable(CONFIG_KEY_PREFIX + "title"));
         this.parent = parent;
         this.showTimeInTicks = ClientConfig.SHOW_TIME_IN_TICKS.getAsBoolean();
         loadCurrentValues();
@@ -76,7 +77,7 @@ public class DodgeConfigScreen extends Screen {
 
     private static List<EntrySpec> createGameplaySpecs() {
         return List.of(
-                new SectionSpec("entitys_dodge.configuration.dodge"),
+                new SectionSpec(CONFIG_KEY_PREFIX + "dodge"),
                 new DoubleSpec("dodgePower", Config.DODGE_POWER, 0.2, 3.0, 0.05),
                 new DoubleSpec("rollForwardMultiplier", Config.ROLL_FORWARD_MULTIPLIER, 0.5, 2.0, 0.05),
                 new DoubleSpec("dodgeUpwardLift", Config.DODGE_UPWARD_LIFT, 0.0, 1.0, 0.02),
@@ -88,24 +89,25 @@ public class DodgeConfigScreen extends Screen {
                 new BoolSpec("backstepWhenStill", Config.BACKSTEP_WHEN_STILL),
                 new BoolSpec("allowWhileUsingItem", Config.ALLOW_WHILE_USING_ITEM),
 
-                new SectionSpec("entitys_dodge.configuration.stamina"),
+                new SectionSpec(CONFIG_KEY_PREFIX + "stamina"),
                 new IntSpec("maxStaminaCharges", Config.MAX_STAMINA_CHARGES, 1, 10),
                 new TimeSpec("staminaRegenSeconds", Config.STAMINA_REGEN_SECONDS, 0.25, 15.0),
                 new TimeSpec("staminaRegenDelaySeconds", Config.STAMINA_REGEN_DELAY_SECONDS, 0.0, 5.0),
+                new TimeSpec("exhaustedRegenDelaySeconds", Config.EXHAUSTED_REGEN_DELAY_SECONDS, 0.0, 10.0),
                 new BoolSpec("resetRegenOnDodge", Config.RESET_REGEN_ON_DODGE),
                 new BoolSpec("infiniteStaminaInCreative", Config.INFINITE_STAMINA_IN_CREATIVE),
 
-                new SectionSpec("entitys_dodge.configuration.survival"),
+                new SectionSpec(CONFIG_KEY_PREFIX + "survival"),
                 new BoolSpec("enableHungerPenalty", Config.ENABLE_HUNGER_PENALTY),
                 new IntSpec("weakDodgeHungerThreshold", Config.WEAK_DODGE_HUNGER_THRESHOLD, 0, 20),
                 new DoubleSpec("weakDodgeMultiplier", Config.WEAK_DODGE_MULTIPLIER, 0.1, 1.0, 0.05),
-                new DoubleSpec("weakDodgeRegenMultiplier", Config.WEAK_DODGE_REGEN_MULTIPLIER, 1.0, 3.0, 0.05),
+                new DoubleSpec("weakDodgeRegenMultiplier", Config.WEAK_DODGE_REGEN_MULTIPLIER, 1.0, 4.0, 0.05),
                 new IntSpec("blockDodgeHungerThreshold", Config.BLOCK_DODGE_HUNGER_THRESHOLD, 0, 20),
                 new BoolSpec("enableArmorWeight", Config.ENABLE_ARMOR_WEIGHT),
                 new DoubleSpec("armorPowerPenaltyMax", Config.ARMOR_POWER_PENALTY_MAX, 0.0, 0.75, 0.01),
                 new DoubleSpec("armorRegenPenaltyMax", Config.ARMOR_REGEN_PENALTY_MAX, 0.0, 2.0, 0.05),
 
-                new SectionSpec("entitys_dodge.configuration.perfect_dodge"),
+                new SectionSpec(CONFIG_KEY_PREFIX + "perfect_dodge"),
                 new TimeSpec("iFrameSeconds", Config.IFRAME_SECONDS, 0.0, 2.0),
                 new BoolSpec("enablePerfectDodge", Config.ENABLE_PERFECT_DODGE),
                 new IntSpec("perfectDodgeStaminaRefund", Config.PERFECT_DODGE_STAMINA_REFUND, 0, 10),
@@ -115,7 +117,7 @@ public class DodgeConfigScreen extends Screen {
 
     private static List<EntrySpec> createHudSpecs() {
         return List.of(
-                new SectionSpec("entitys_dodge.configuration.hud"),
+                new SectionSpec(CONFIG_KEY_PREFIX + "hud"),
                 new BoolSpec("showStaminaHud", ClientConfig.SHOW_STAMINA_HUD),
                 new BoolSpec("hideHudWhenFull", ClientConfig.HIDE_HUD_WHEN_FULL),
                 new BoolSpec("deniedFeedbackSound", ClientConfig.DENIED_FEEDBACK_SOUND),
@@ -130,7 +132,7 @@ public class DodgeConfigScreen extends Screen {
                 new IntSpec("hudOffsetX", ClientConfig.HUD_OFFSET_X, -300, 300),
                 new IntSpec("hudOffsetY", ClientConfig.HUD_OFFSET_Y, -300, 300),
 
-                new SectionSpec("entitys_dodge.configuration.camera"),
+                new SectionSpec(CONFIG_KEY_PREFIX + "camera"),
                 new EnumSpec<>("cameraMode", ClientConfig.CAMERA_MODE, ClientConfig.CameraMode.values()),
                 new BoolSpec("cameraFirstPersonOnly", ClientConfig.CAMERA_FIRST_PERSON_ONLY)
         );
@@ -339,8 +341,8 @@ public class DodgeConfigScreen extends Screen {
     private void buildEntries(List<EntrySpec> specs, boolean editable) {
         for (EntrySpec spec : specs) {
             switch (spec) {
-                case SectionSpec s -> this.list.addItem(new SectionEntry(
-                        Component.translatable(s.translationKey()).withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
+                case SectionSpec(String translationKey) -> this.list.addItem(new SectionEntry(
+                        Component.translatable(translationKey).withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
                 ));
                 case BoolSpec b -> addBooleanOption(b, editable);
                 case EnumSpec<?> e -> addEnumOption(e, editable);
@@ -353,7 +355,7 @@ public class DodgeConfigScreen extends Screen {
     }
 
     private void addBooleanOption(BoolSpec spec, boolean editable) {
-        Component label = Component.translatable("entitys_dodge.configuration." + spec.key());
+        Component label = Component.translatable(CONFIG_KEY_PREFIX + spec.key());
         boolean current = getBoolean(spec.configValue());
         String defText = formatDefaultText(spec);
 
@@ -374,7 +376,7 @@ public class DodgeConfigScreen extends Screen {
     }
 
     private <E extends Enum<E>> void addEnumOption(EnumSpec<E> spec, boolean editable) {
-        Component label = Component.translatable("entitys_dodge.configuration." + spec.key());
+        Component label = Component.translatable(CONFIG_KEY_PREFIX + spec.key());
         E current = getEnum(spec.configValue(), spec.values());
         String defText = formatDefaultText(spec);
 
@@ -397,7 +399,7 @@ public class DodgeConfigScreen extends Screen {
     }
 
     private void addIntOption(IntSpec spec, boolean editable) {
-        Component label = Component.translatable("entitys_dodge.configuration." + spec.key());
+        Component label = Component.translatable(CONFIG_KEY_PREFIX + spec.key());
         String defText = formatDefaultText(spec);
 
         IntSlider slider = new IntSlider(spec.configValue(), spec.min(), spec.max());
@@ -415,7 +417,7 @@ public class DodgeConfigScreen extends Screen {
     }
 
     private void addDoubleOption(DoubleSpec spec, boolean editable) {
-        Component label = Component.translatable("entitys_dodge.configuration." + spec.key());
+        Component label = Component.translatable(CONFIG_KEY_PREFIX + spec.key());
         String defText = formatDefaultText(spec);
 
         DoubleSlider slider = new DoubleSlider(spec.configValue(), spec.min(), spec.max(), spec.step());
@@ -433,7 +435,7 @@ public class DodgeConfigScreen extends Screen {
     }
 
     private void addTimeOption(TimeSpec spec, boolean editable) {
-        Component label = Component.translatable("entitys_dodge.configuration." + spec.key());
+        Component label = Component.translatable(CONFIG_KEY_PREFIX + spec.key());
         String defText = formatDefaultText(spec);
 
         TimeSlider slider = new TimeSlider(spec.configValue(), spec.minSeconds(), spec.maxSeconds());
@@ -451,7 +453,7 @@ public class DodgeConfigScreen extends Screen {
     }
 
     private void addTextOption(TextSpec spec, boolean editable) {
-        Component label = Component.translatable("entitys_dodge.configuration." + spec.key());
+        Component label = Component.translatable(CONFIG_KEY_PREFIX + spec.key());
         String current = getString(spec.configValue());
         String defText = formatDefaultText(spec);
 
@@ -516,11 +518,6 @@ public class DodgeConfigScreen extends Screen {
         return val instanceof Boolean b ? b : configValue.getAsBoolean();
     }
 
-    private int getInt(ModConfigSpec.IntValue configValue) {
-        Object val = pendingValues.get(configValue);
-        return val instanceof Number n ? n.intValue() : configValue.get();
-    }
-
     private double getDouble(ModConfigSpec.DoubleValue configValue) {
         Object val = pendingValues.get(configValue);
         return val instanceof Number n ? n.doubleValue() : configValue.get();
@@ -567,9 +564,8 @@ public class DodgeConfigScreen extends Screen {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T> void resetToDefault(
-            ModConfigSpec.ConfigValue<T> configValue,
+    private static void resetToDefault(
+            ModConfigSpec.ConfigValue<?> configValue,
             Map<ModConfigSpec.ConfigValue<?>, Object> draft
     ) {
         draft.put(configValue, configValue.getDefault());
@@ -810,15 +806,20 @@ public class DodgeConfigScreen extends Screen {
             syncFromDraft();
         }
 
+        private int readDraftInt() {
+            Object val = pendingValues.get(this.specValue);
+            return val instanceof Number n ? n.intValue() : this.specValue.get();
+        }
+
         void syncFromDraft() {
-            int val = Math.clamp(getInt(this.specValue), this.min, this.max);
+            int val = Math.clamp(readDraftInt(), this.min, this.max);
             this.value = this.max > this.min ? Mth.clamp((val - this.min) / (double) (this.max - this.min), 0.0, 1.0) : 0.0;
             updateMessage();
         }
 
         @Override
         protected void updateMessage() {
-            setMessage(Component.literal(Integer.toString(getInt(this.specValue))));
+            setMessage(Component.literal(Integer.toString(readDraftInt())));
         }
 
         @Override

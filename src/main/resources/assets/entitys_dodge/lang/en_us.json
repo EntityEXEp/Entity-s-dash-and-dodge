@@ -34,6 +34,7 @@
   "entitys_dodge.configuration.maxStaminaCharges": "Max Stamina Arrows",
   "entitys_dodge.configuration.staminaRegenSeconds": "Arrow Regen Time",
   "entitys_dodge.configuration.staminaRegenDelaySeconds": "Pause Before Regen",
+  "entitys_dodge.configuration.exhaustedRegenDelaySeconds": "Exhausted Regen Pause",
   "entitys_dodge.configuration.resetRegenOnDodge": "Reset Regen Progress on Dash",
   "entitys_dodge.configuration.infiniteStaminaInCreative": "Infinite Stamina in Creative",
 

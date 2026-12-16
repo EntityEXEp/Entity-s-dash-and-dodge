@@ -22,6 +22,7 @@ public class Config {
     public static final ModConfigSpec.IntValue MAX_STAMINA_CHARGES;
     public static final ModConfigSpec.DoubleValue STAMINA_REGEN_SECONDS;
     public static final ModConfigSpec.DoubleValue STAMINA_REGEN_DELAY_SECONDS;
+    public static final ModConfigSpec.DoubleValue EXHAUSTED_REGEN_DELAY_SECONDS;
     public static final ModConfigSpec.BooleanValue RESET_REGEN_ON_DODGE;
     public static final ModConfigSpec.BooleanValue INFINITE_STAMINA_IN_CREATIVE;
 
@@ -82,7 +83,10 @@ public class Config {
                 .defineInRange("staminaRegenSeconds", 1.75, 0.25, 15.0);
         STAMINA_REGEN_DELAY_SECONDS = BUILDER
                 .comment("Brief pause in seconds after dodging before stamina resumes recharging.")
-                .defineInRange("staminaRegenDelaySeconds", 0.35, 0.0, 5.0);
+                .defineInRange("staminaRegenDelaySeconds", 0.60, 0.0, 5.0);
+        EXHAUSTED_REGEN_DELAY_SECONDS = BUILDER
+                .comment("Longer pause in seconds before stamina starts recharging after spending your last charge (0 disables extra penalty).")
+                .defineInRange("exhaustedRegenDelaySeconds", 1.50, 0.0, 10.0);
         RESET_REGEN_ON_DODGE = BUILDER
                 .comment("If true, dodging resets current partial arrow recharge progress back to 0.")
                 .define("resetRegenOnDodge", false);
@@ -102,8 +106,8 @@ public class Config {
                 .comment("Dash/dodge power multiplier when hungry.")
                 .defineInRange("weakDodgeMultiplier", 0.65, 0.1, 1.0);
         WEAK_DODGE_REGEN_MULTIPLIER = BUILDER
-                .comment("Stamina regeneration time multiplier when hungry (1.25 = 25% slower recharge).")
-                .defineInRange("weakDodgeRegenMultiplier", 1.25, 1.0, 3.0);
+                .comment("Stamina regeneration time multiplier when hungry (1.75 = 75% slower recharge).")
+                .defineInRange("weakDodgeRegenMultiplier", 1.75, 1.0, 4.0);
         BLOCK_DODGE_HUNGER_THRESHOLD = BUILDER
                 .comment("Food points at or below which dashing/dodging is completely disabled.")
                 .defineInRange("blockDodgeHungerThreshold", 0, 0, 20);
@@ -150,6 +154,10 @@ public class Config {
 
     public static int getStaminaRegenDelayTicks() {
         return secondsToTicks(STAMINA_REGEN_DELAY_SECONDS.get());
+    }
+
+    public static int getExhaustedRegenDelayTicks() {
+        return secondsToTicks(EXHAUSTED_REGEN_DELAY_SECONDS.get());
     }
 
     public static int getBaseStaminaRegenTicks() {
