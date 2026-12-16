@@ -1,11 +1,13 @@
 package com.entityexep.entitys_dodge.network;
 
 import com.entityexep.entitys_dodge.EntitysDodge;
+import com.entityexep.entitys_dodge.client.ClientStaminaData;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record StaminaSyncPayload(
         int charges,
@@ -30,5 +32,15 @@ public record StaminaSyncPayload(
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
+    }
+
+    public static void handleOnClient(StaminaSyncPayload payload, IPayloadContext context) {
+        ClientStaminaData.updateFromServer(
+                payload.charges(),
+                payload.maxCharges(),
+                payload.regenTicks(),
+                payload.regenNeededTicks(),
+                payload.delayTicks()
+        );
     }
 }

@@ -12,6 +12,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
@@ -75,17 +76,13 @@ public class DodgeEvents {
     }
 
     public static void syncServerConfig(ServerPlayer player) {
-        int blockHungerThreshold = Config.ENABLE_HUNGER_PENALTY.getAsBoolean()
-                ? Config.BLOCK_DODGE_HUNGER_THRESHOLD.get()
-                : -1;
         PacketDistributor.sendToPlayer(player, new ServerConfigSyncPayload(
                 Config.getCooldownTicks(),
-                blockHungerThreshold,
+                Config.BLOCK_DODGE_HUNGER_THRESHOLD.get(),
                 Config.INFINITE_STAMINA_IN_CREATIVE.getAsBoolean(),
                 Config.ALLOW_IN_AIR.getAsBoolean(),
                 Config.ALLOW_IN_WATER.getAsBoolean(),
-                Config.BACKSTEP_WHEN_STILL.getAsBoolean(),
-                Config.ALLOW_WHILE_USING_ITEM.getAsBoolean()
+                Config.BACKSTEP_WHEN_STILL.getAsBoolean()
         ));
     }
 
@@ -268,7 +265,6 @@ public class DodgeEvents {
         }
 
         player.setData(DodgeAttachments.PERFECT_DODGE_TRIGGERED, true);
-        player.awardStat(ModStats.PERFECT_DODGES.get());
 
         int actualRefund = perfectEvent.getStaminaRefund();
         if (actualRefund > 0) {
@@ -297,7 +293,7 @@ public class DodgeEvents {
 
         if (player.level() instanceof ServerLevel level) {
             level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                    ModSounds.PERFECT_DODGE.get(), SoundSource.PLAYERS, 0.75F, 1.55F);
+                    SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.75F, 1.55F);
             level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
                     player.getX(), player.getY() + 1.0, player.getZ(),
                     16, 0.45, 0.45, 0.45, 0.08);

@@ -4,8 +4,6 @@ import com.entityexep.entitys_dodge.Config;
 import com.entityexep.entitys_dodge.DodgeAttachments;
 import com.entityexep.entitys_dodge.DodgeEvents;
 import com.entityexep.entitys_dodge.EntitysDodge;
-import com.entityexep.entitys_dodge.ModSounds;
-import com.entityexep.entitys_dodge.ModStats;
 import com.entityexep.entitys_dodge.api.DodgeEvent;
 import com.entityexep.entitys_dodge.api.DodgeType;
 import io.netty.buffer.ByteBuf;
@@ -17,6 +15,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.RenderShape;
@@ -78,19 +77,7 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
         boolean infinite = player.isCreative() && Config.INFINITE_STAMINA_IN_CREATIVE.getAsBoolean();
         int initialCost = infinite ? 0 : 1;
 
-        DodgeEvent.Pre preEvent = new DodgeEvent.Pre(
-                player,
-                dodgeType,
-                direction,
-                onGround,
-                inWater,
-                swimDodge,
-                power,
-                Config.DODGE_UPWARD_LIFT.get(),
-                initialCost,
-                Config.getIFrameTicks(),
-                Config.getCooldownTicks()
-        );
+        DodgeEvent.Pre preEvent = new DodgeEvent.Pre(player, dodgeType, power, initialCost, Config.getIFrameTicks());
         NeoForge.EVENT_BUS.post(preEvent);
         if (preEvent.isCanceled() || preEvent.getPower() <= 0.0) {
             return;
@@ -101,21 +88,17 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
             return;
         }
 
-        double finalPower = preEvent.getPower();
-        double finalUpwardLift = Math.max(0.0, preEvent.getUpwardLift());
         int finalIFrames = Math.max(0, preEvent.getIFrameTicks());
-        int finalCooldownTicks = Math.max(1, preEvent.getCooldownTicks());
+        applyDodgeState(player, dodgeType, finalIFrames, charges, finalCost, onGround);
 
-        applyDodgeState(player, dodgeType, finalIFrames, finalCooldownTicks, charges, finalCost, onGround);
-
+        double finalPower = preEvent.getPower();
         PacketDistributor.sendToPlayer(player, new DodgeConfirmPayload(
                 dodgeType.ordinal(),
                 direction.x,
                 direction.y,
                 direction.z,
                 finalPower,
-                finalUpwardLift,
-                finalCooldownTicks,
+                Config.DODGE_UPWARD_LIFT.get(),
                 onGround,
                 inWater,
                 swimming
@@ -127,18 +110,7 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
         ));
 
         spawnDodgeFeedback(player, dodgeType, onGround, inWater);
-        NeoForge.EVENT_BUS.post(new DodgeEvent.Post(
-                player,
-                dodgeType,
-                direction,
-                onGround,
-                inWater,
-                swimDodge,
-                finalPower,
-                finalCost,
-                finalIFrames,
-                finalCooldownTicks
-        ));
+        NeoForge.EVENT_BUS.post(new DodgeEvent.Post(player, dodgeType, finalPower, finalCost));
     }
 
     private static boolean canPlayerDodge(ServerPlayer player, boolean onGround, boolean inWater, int foodLevel) {
@@ -149,12 +121,7 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
                 || player.getAbilities().flying
                 || player.isFallFlying()
                 || player.onClimbable()
-                || player.isInLava()
-                || player.isAutoSpinAttack()
-                || player.isInPowderSnow) {
-            return false;
-        }
-        if (!Config.ALLOW_WHILE_USING_ITEM.getAsBoolean() && player.isUsingItem()) {
+                || player.isInLava()) {
             return false;
         }
         if (inWater) {
@@ -236,7 +203,6 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
             ServerPlayer player,
             DodgeType dodgeType,
             int iFrameTicks,
-            int cooldownTicks,
             int charges,
             int finalCost,
             boolean onGround
@@ -245,28 +211,19 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
             player.resetFallDistance();
         }
 
-        player.setData(DodgeAttachments.COOLDOWN_TICKS, cooldownTicks);
+        player.setData(DodgeAttachments.COOLDOWN_TICKS, Config.getCooldownTicks());
         player.setData(DodgeAttachments.IFRAME_TICKS, iFrameTicks);
         player.setData(DodgeAttachments.LAST_DODGE_TYPE, dodgeType.name());
         player.setData(DodgeAttachments.PERFECT_DODGE_TRIGGERED, false);
-        player.awardStat(ModStats.DASHES_PERFORMED.get());
 
         if (finalCost > 0) {
             int maxCharges = Config.MAX_STAMINA_CHARGES.get();
             int nextCharges = Math.max(0, charges - finalCost);
             player.setData(DodgeAttachments.STAMINA_CHARGES, nextCharges);
-
-            int normalDelay = Config.getStaminaRegenDelayTicks();
-            int exhaustedDelay = Config.getExhaustedRegenDelayTicks();
-            boolean exhausted = nextCharges == 0 && exhaustedDelay > 0;
-
-            if (exhausted || Config.RESET_REGEN_ON_DODGE.getAsBoolean() || charges >= maxCharges) {
+            if (Config.RESET_REGEN_ON_DODGE.getAsBoolean() || charges >= maxCharges) {
                 player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
             }
-            player.setData(
-                    DodgeAttachments.STAMINA_DELAY_TICKS,
-                    exhausted ? Math.max(normalDelay, exhaustedDelay) : normalDelay
-            );
+            player.setData(DodgeAttachments.STAMINA_DELAY_TICKS, Config.getStaminaRegenDelayTicks());
         }
         DodgeEvents.syncStamina(player);
     }
@@ -284,7 +241,7 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
         if (inWater) {
             float pitch = dodgeType.isForwardRoll() ? 1.05F : 1.25F;
             level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                    ModSounds.DODGE_SWIM.get(), SoundSource.PLAYERS, 0.65F, pitch);
+                    SoundEvents.GENERIC_SWIM, SoundSource.PLAYERS, 0.65F, pitch);
             level.sendParticles(ParticleTypes.BUBBLE,
                     player.getX(), player.getY() + 0.5, player.getZ(),
                     12, 0.30, 0.25, 0.30, 0.06);
@@ -296,7 +253,7 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
 
         float pitch = dodgeType.isForwardRoll() ? 1.15F : 1.38F;
         level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                ModSounds.DODGE_DASH.get(), SoundSource.PLAYERS, 0.50F, pitch);
+                SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.50F, pitch);
 
         if (onGround) {
             BlockState groundState = level.getBlockState(player.getOnPos());

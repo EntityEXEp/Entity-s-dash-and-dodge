@@ -34,8 +34,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 @Mod(value = EntitysDodge.MODID, dist = Dist.CLIENT)
 public class EntitysDodgeClient {
-    private static final int INPUT_BUFFER_TICKS = 5;
-    private static int bufferedDodgeTicks = 0;
 
     public static final Lazy<KeyMapping> DODGE_KEY = Lazy.of(() -> new KeyMapping(
             "key.entitys_dodge.dodge",
@@ -73,7 +71,6 @@ public class EntitysDodgeClient {
     }
 
     private static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
-        bufferedDodgeTicks = 0;
         ClientStaminaData.clear();
         ClientDodgeHandler.clear();
     }
@@ -91,71 +88,35 @@ public class EntitysDodgeClient {
         }
 
         if (mc.screen != null || mc.isPaused()) {
-            bufferedDodgeTicks = 0;
             while (DODGE_KEY.get().consumeClick()) {
                 // Drain queued key presses while paused or inside a GUI screen
             }
             return;
         }
 
-        boolean pressedThisTick = false;
+        boolean triggered = false;
         while (DODGE_KEY.get().consumeClick()) {
-            pressedThisTick = true;
-        }
-
-        if (pressedThisTick) {
-            if (!hasAvailableCharge(player) || isHungerBlocked(player)) {
-                bufferedDodgeTicks = 0;
-                triggerDeniedFeedback(player);
-                return;
-            }
-            bufferedDodgeTicks = INPUT_BUFFER_TICKS;
-        }
-
-        if (bufferedDodgeTicks > 0) {
-            tryDispatchBufferedDodge(player);
-            if (bufferedDodgeTicks > 0) {
-                bufferedDodgeTicks--;
+            if (!triggered && canAttemptDodge(player)) {
+                int forward = Math.round(Math.signum(player.input.forwardImpulse));
+                int strafe = Math.round(Math.signum(player.input.leftImpulse));
+                if (forward != 0 || strafe != 0 || ClientStaminaData.isBackstepWhenStill()) {
+                    ClientDodgeHandler.markDodgeRequested();
+                    PacketDistributor.sendToServer(new DodgeRequestPayload(forward, strafe));
+                    triggered = true;
+                }
             }
         }
     }
 
-    private static void tryDispatchBufferedDodge(LocalPlayer player) {
+    private static boolean canAttemptDodge(LocalPlayer player) {
         if (ClientDodgeHandler.isDodgeBlocked()) {
-            return;
-        }
-        if (!hasAvailableCharge(player) || isHungerBlocked(player)) {
-            bufferedDodgeTicks = 0;
-            triggerDeniedFeedback(player);
-            return;
-        }
-        if (!isPlayerStateAllowed(player)) {
-            return;
-        }
-
-        int forward = Math.round(Math.signum(player.input.forwardImpulse));
-        int strafe = Math.round(Math.signum(player.input.leftImpulse));
-        if (forward != 0 || strafe != 0 || ClientStaminaData.isBackstepWhenStill()) {
-            bufferedDodgeTicks = 0;
-            ClientDodgeHandler.markDodgeRequested();
-            PacketDistributor.sendToServer(new DodgeRequestPayload(forward, strafe));
-        }
-    }
-
-    private static boolean hasAvailableCharge(LocalPlayer player) {
-        return (player.isCreative() && ClientStaminaData.isInfiniteStaminaInCreative())
-                || ClientStaminaData.hasCharge();
-    }
-
-    private static boolean isHungerBlocked(LocalPlayer player) {
-        if (player.isCreative()) {
             return false;
         }
-        int threshold = ClientStaminaData.getBlockDodgeHungerThreshold();
-        return threshold >= 0 && player.getFoodData().getFoodLevel() <= threshold;
-    }
-
-    private static boolean isPlayerStateAllowed(LocalPlayer player) {
+        boolean infinite = player.isCreative() && ClientStaminaData.isInfiniteStaminaInCreative();
+        if (!infinite && !ClientStaminaData.hasCharge()) {
+            return false;
+        }
+        boolean inWater = player.isInWater();
         if (!player.isAlive()
                 || player.isSpectator()
                 || player.isPassenger()
@@ -163,23 +124,12 @@ public class EntitysDodgeClient {
                 || player.getAbilities().flying
                 || player.isFallFlying()
                 || player.onClimbable()
-                || player.isInLava()
-                || player.isAutoSpinAttack()
-                || player.isInPowderSnow) {
+                || player.isInLava()) {
             return false;
         }
-        if (!ClientStaminaData.isAllowWhileUsingItem() && player.isUsingItem()) {
-            return false;
-        }
-        if (player.isInWater()) {
+        if (inWater) {
             return ClientStaminaData.isWaterDodgeAllowed();
         }
         return player.onGround() || ClientStaminaData.isAirDodgeAllowed();
-    }
-
-    private static void triggerDeniedFeedback(LocalPlayer player) {
-        if (ClientStaminaData.triggerDeniedFlash() && ClientConfig.DENIED_FEEDBACK_SOUND.getAsBoolean()) {
-            player.playSound(ModSounds.DODGE_DENIED.get(), 1.0F, 1.0F);
-        }
     }
 }

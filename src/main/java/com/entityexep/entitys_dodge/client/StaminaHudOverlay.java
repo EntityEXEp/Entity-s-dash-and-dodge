@@ -212,7 +212,7 @@ public class StaminaHudOverlay {
         RenderSystem.defaultBlendFunc();
 
         if (params.icon().isLayered()) {
-            drawLayeredTexture(graphics, x, y, fill, verticalFill, params);
+            drawLayeredTexture(graphics, params.icon().background(), params.icon().foreground(), x, y, fill, verticalFill, params);
         } else {
             drawSingleTexture(graphics, params.icon().foreground(), x, y, fill, verticalFill, params);
         }
@@ -223,14 +223,14 @@ public class StaminaHudOverlay {
 
     private static void drawLayeredTexture(
             GuiGraphics graphics,
+            HudTextureRegistry.TextureEntry bg,
+            HudTextureRegistry.TextureEntry fg,
             int x,
             int y,
             float fill,
             boolean verticalFill,
             RenderParams params
     ) {
-        HudTextureRegistry.TextureEntry bg = params.icon().background();
-        HudTextureRegistry.TextureEntry fg = params.icon().foreground();
         float flash = params.deniedAlpha();
         float gbTint = 1.0F - 0.65F * flash;
         graphics.setColor(1.0F, gbTint, gbTint, params.opacity());
@@ -347,9 +347,9 @@ public class StaminaHudOverlay {
         if (t >= 1.0F) {
             return toRgb;
         }
-        int r = Math.round(Mth.lerp(t, (float) ((fromRgb >> 16) & 0xFF), (float) ((toRgb >> 16) & 0xFF)));
-        int g = Math.round(Mth.lerp(t, (float) ((fromRgb >> 8) & 0xFF), (float) ((toRgb >> 8) & 0xFF)));
-        int b = Math.round(Mth.lerp(t, (float) (fromRgb & 0xFF), (float) (toRgb & 0xFF)));
+        int r = Math.round(Mth.lerp(t, (fromRgb >> 16) & 0xFF, (toRgb >> 16) & 0xFF));
+        int g = Math.round(Mth.lerp(t, (fromRgb >> 8) & 0xFF, (toRgb >> 8) & 0xFF));
+        int b = Math.round(Mth.lerp(t, fromRgb & 0xFF, toRgb & 0xFF));
         return (r << 16) | (g << 8) | b;
     }
 
