@@ -2,8 +2,13 @@ package com.entityexep.entitys_dodge;
 
 import com.entityexep.entitys_dodge.api.DodgeEvent;
 import com.entityexep.entitys_dodge.api.DodgeType;
+import com.entityexep.entitys_dodge.network.ServerConfigSyncPayload;
 import com.entityexep.entitys_dodge.network.StaminaSyncPayload;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -14,13 +19,18 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
+import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 public class DodgeEvents {
+    private static final Map<UUID, Integer> LAST_SYNCED_REGEN_TICKS = new ConcurrentHashMap<>();
+
     private DodgeEvents() {
     }
 
@@ -47,37 +57,90 @@ public class DodgeEvents {
         if (charges < 0 || charges > maxCharges) {
             charges = maxCharges;
             player.setData(DodgeAttachments.STAMINA_CHARGES, charges);
+            player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
+        } else if (charges == maxCharges && player.getData(DodgeAttachments.STAMINA_REGEN_TICKS) != 0) {
+            player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
         }
+
+        int regenNeeded = getEffectiveRegenTicks(player);
+        LAST_SYNCED_REGEN_TICKS.put(player.getUUID(), regenNeeded);
 
         PacketDistributor.sendToPlayer(player, new StaminaSyncPayload(
                 charges,
                 maxCharges,
                 player.getData(DodgeAttachments.STAMINA_REGEN_TICKS),
-                getEffectiveRegenTicks(player),
+                regenNeeded,
                 player.getData(DodgeAttachments.STAMINA_DELAY_TICKS)
         ));
     }
 
-    public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
+    public static void syncServerConfig(ServerPlayer player) {
+        PacketDistributor.sendToPlayer(player, new ServerConfigSyncPayload(
+                Config.getCooldownTicks(),
+                Config.BLOCK_DODGE_HUNGER_THRESHOLD.get(),
+                Config.INFINITE_STAMINA_IN_CREATIVE.getAsBoolean(),
+                Config.ALLOW_IN_AIR.getAsBoolean(),
+                Config.BACKSTEP_WHEN_STILL.getAsBoolean()
+        ));
+    }
+
+    public static void onConfigReloading(ModConfigEvent.Reloading event) {
+        if (event.getConfig().getSpec() != Config.SPEC) {
+            return;
+        }
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null) {
+            return;
+        }
+        server.execute(() -> syncAllPlayers(server));
+    }
+
+    private static void syncAllPlayers(MinecraftServer server) {
+        if (server.isStopped()) {
+            return;
+        }
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            syncServerConfig(player);
             syncStamina(player);
         }
     }
 
-    public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+    public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            syncServerConfig(player);
+            syncStamina(player);
+        }
+    }
+
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            LAST_SYNCED_REGEN_TICKS.remove(player.getUUID());
+        }
+    }
+
+    public static void onServerStopping(ServerStoppingEvent event) {
+        LAST_SYNCED_REGEN_TICKS.clear();
+    }
+
+    public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        if (!event.isEndConquered()) {
             player.setData(DodgeAttachments.STAMINA_CHARGES, Config.MAX_STAMINA_CHARGES.get());
             player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
             player.setData(DodgeAttachments.STAMINA_DELAY_TICKS, 0);
             player.setData(DodgeAttachments.IFRAME_TICKS, 0);
             player.setData(DodgeAttachments.COOLDOWN_TICKS, 0);
             player.setData(DodgeAttachments.PERFECT_DODGE_TRIGGERED, false);
-            syncStamina(player);
         }
+        syncServerConfig(player);
+        syncStamina(player);
     }
 
     public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            syncServerConfig(player);
             syncStamina(player);
         }
     }
@@ -139,6 +202,10 @@ public class DodgeEvents {
                 syncStamina(player);
             } else {
                 player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, regen);
+                Integer lastSynced = LAST_SYNCED_REGEN_TICKS.get(player.getUUID());
+                if (lastSynced == null || lastSynced != regenNeeded) {
+                    syncStamina(player);
+                }
             }
         } else if (player.getData(DodgeAttachments.STAMINA_REGEN_TICKS) != 0) {
             player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
