@@ -8,17 +8,20 @@ import net.neoforged.neoforge.client.event.ViewportEvent;
 public class DodgeCameraHandler {
     private static final int SUBTLE_DURATION_TICKS = 8;
     private static final int FULL_ROLL_DURATION_TICKS = 14;
+    private static final int SWIM_ROLL_DURATION_TICKS = 10;
     private static final int FULL_DASH_DURATION_TICKS = 9;
 
     private static DodgeType activeType = DodgeType.DASH_BACK;
     private static int elapsedTicks = 0;
     private static int durationTicks = 0;
     private static boolean active = false;
+    private static boolean activeInWater = false;
+    private static boolean activeSwimming = false;
 
     private DodgeCameraHandler() {
     }
 
-    public static void startDodge(DodgeType dodgeType) {
+    public static void startDodge(DodgeType dodgeType, boolean inWater, boolean swimming) {
         ClientConfig.CameraMode mode = ClientConfig.CAMERA_MODE.get();
         if (mode == ClientConfig.CameraMode.STABLE) {
             clear();
@@ -26,9 +29,18 @@ public class DodgeCameraHandler {
         }
 
         activeType = dodgeType;
+        activeInWater = inWater;
+        activeSwimming = inWater && swimming;
         elapsedTicks = 0;
+
         if (mode == ClientConfig.CameraMode.FULL_ROLL) {
-            durationTicks = dodgeType.isForwardRoll() ? FULL_ROLL_DURATION_TICKS : FULL_DASH_DURATION_TICKS;
+            if (activeSwimming && dodgeType.isForwardRoll()) {
+                durationTicks = SWIM_ROLL_DURATION_TICKS;
+            } else if (!inWater && dodgeType.isForwardRoll()) {
+                durationTicks = FULL_ROLL_DURATION_TICKS;
+            } else {
+                durationTicks = FULL_DASH_DURATION_TICKS;
+            }
         } else {
             durationTicks = SUBTLE_DURATION_TICKS;
         }
@@ -70,12 +82,20 @@ public class DodgeCameraHandler {
         float progress = Mth.clamp((elapsedTicks + partialTick) / (float) durationTicks, 0.0F, 1.0F);
 
         if (mode == ClientConfig.CameraMode.FULL_ROLL && activeType.isForwardRoll()) {
-            float flipProgress = easeFrontRoll(progress);
-            event.setPitch(event.getPitch() + 360.0F * flipProgress);
-            return;
+            if (activeSwimming) {
+                float rollProgress = easeFrontRoll(progress);
+                event.setRoll(event.getRoll() + 360.0F * rollProgress);
+                return;
+            }
+            if (!activeInWater) {
+                float flipProgress = easeFrontRoll(progress);
+                event.setPitch(event.getPitch() + 360.0F * flipProgress);
+                return;
+            }
         }
 
-        float scale = mode == ClientConfig.CameraMode.FULL_ROLL ? 1.45F : 1.0F;
+        float scale = (mode == ClientConfig.CameraMode.FULL_ROLL ? 1.45F : 1.0F)
+                * (activeInWater ? 0.85F : 1.0F);
         float curve = Math.max(0.0F, Mth.sin((float) Math.pow(progress, 0.72) * Mth.PI));
 
         switch (activeType) {
@@ -88,6 +108,8 @@ public class DodgeCameraHandler {
 
     public static void clear() {
         active = false;
+        activeInWater = false;
+        activeSwimming = false;
         elapsedTicks = 0;
         durationTicks = 0;
     }

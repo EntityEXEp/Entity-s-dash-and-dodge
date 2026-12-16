@@ -16,10 +16,13 @@ public class ClientDodgeHandler {
     public static void startDodge(
             DodgeType dodgeType,
             double dirX,
+            double dirY,
             double dirZ,
             double power,
             double upwardLift,
-            boolean onGround
+            boolean onGround,
+            boolean inWater,
+            boolean swimming
     ) {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) {
@@ -29,17 +32,23 @@ public class ClientDodgeHandler {
         clientCooldownTicks = ClientStaminaData.getCooldownTicks();
         pendingRequestTicks = 0;
 
-        double vy = onGround
-                ? Math.max(player.getDeltaMovement().y, upwardLift)
-                : player.getDeltaMovement().y;
+        double vy;
+        if (inWater && swimming) {
+            vy = dirY * power;
+        } else if (onGround) {
+            vy = Math.max(player.getDeltaMovement().y, upwardLift);
+        } else {
+            vy = player.getDeltaMovement().y;
+        }
 
         player.setDeltaMovement(dirX * power, vy, dirZ * power);
         if (onGround) {
             player.fallDistance = 0.0F;
         }
 
-        DodgeCameraHandler.startDodge(dodgeType);
-        DodgeAnimationHandler.playDodge(player, dodgeType);
+        boolean swimDodge = inWater && swimming;
+        DodgeCameraHandler.startDodge(dodgeType, inWater, swimDodge);
+        DodgeAnimationHandler.playDodge(player, dodgeType, swimDodge);
     }
 
     public static void onClientTickPost() {

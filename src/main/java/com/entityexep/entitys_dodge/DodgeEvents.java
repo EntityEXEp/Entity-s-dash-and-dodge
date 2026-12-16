@@ -80,6 +80,7 @@ public class DodgeEvents {
                 Config.BLOCK_DODGE_HUNGER_THRESHOLD.get(),
                 Config.INFINITE_STAMINA_IN_CREATIVE.getAsBoolean(),
                 Config.ALLOW_IN_AIR.getAsBoolean(),
+                Config.ALLOW_IN_WATER.getAsBoolean(),
                 Config.BACKSTEP_WHEN_STILL.getAsBoolean()
         ));
     }

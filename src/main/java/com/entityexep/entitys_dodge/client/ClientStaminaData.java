@@ -16,6 +16,7 @@ public class ClientStaminaData {
     private static int blockDodgeHungerThreshold = 0;
     private static boolean infiniteStaminaInCreative = false;
     private static boolean allowInAir = true;
+    private static boolean allowInWater = true;
     private static boolean backstepWhenStill = true;
 
     private ClientStaminaData() {
@@ -42,12 +43,14 @@ public class ClientStaminaData {
             int newBlockDodgeHungerThreshold,
             boolean newInfiniteInCreative,
             boolean newAllowInAir,
+            boolean newAllowInWater,
             boolean newBackstepWhenStill
     ) {
         cooldownTicks = Math.max(1, newCooldownTicks);
         blockDodgeHungerThreshold = Math.clamp(newBlockDodgeHungerThreshold, 0, 20);
         infiniteStaminaInCreative = newInfiniteInCreative;
         allowInAir = newAllowInAir;
+        allowInWater = newAllowInWater;
         backstepWhenStill = newBackstepWhenStill;
     }
 
@@ -88,6 +91,7 @@ public class ClientStaminaData {
         blockDodgeHungerThreshold = 0;
         infiniteStaminaInCreative = false;
         allowInAir = true;
+        allowInWater = true;
         backstepWhenStill = true;
     }
 
@@ -129,6 +133,10 @@ public class ClientStaminaData {
 
     public static boolean isAirDodgeAllowed() {
         return allowInAir;
+    }
+
+    public static boolean isWaterDodgeAllowed() {
+        return allowInWater;
     }
 
     public static boolean isBackstepWhenStill() {

@@ -28,6 +28,15 @@ public class DodgeAnimationHandler {
     private static final ResourceLocation ANIM_DASH_RIGHT =
             ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "dash_right");
 
+    private static final ResourceLocation ANIM_SWIM_FORWARD =
+            ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "swim_forward");
+    private static final ResourceLocation ANIM_SWIM_BACK =
+            ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "swim_back");
+    private static final ResourceLocation ANIM_SWIM_LEFT =
+            ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "swim_left");
+    private static final ResourceLocation ANIM_SWIM_RIGHT =
+            ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "swim_right");
+
     private static boolean initialized = false;
 
     private DodgeAnimationHandler() {
@@ -53,7 +62,7 @@ public class DodgeAnimationHandler {
         );
     }
 
-    public static void playDodge(AbstractClientPlayer player, DodgeType dodgeType) {
+    public static void playDodge(AbstractClientPlayer player, DodgeType dodgeType, boolean swimming) {
         if (player == null) {
             return;
         }
@@ -63,7 +72,7 @@ public class DodgeAnimationHandler {
             return;
         }
 
-        ResourceLocation animId = getAnimationId(dodgeType);
+        ResourceLocation animId = getAnimationId(dodgeType, swimming);
         if (!PlayerAnimResources.hasAnimation(animId)) {
             return;
         }
@@ -75,7 +84,7 @@ public class DodgeAnimationHandler {
         );
     }
 
-    public static void playRemoteDodge(int entityId, int dodgeTypeOrdinal) {
+    public static void playRemoteDodge(int entityId, int dodgeTypeOrdinal, boolean swimming) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) {
             return;
@@ -86,11 +95,19 @@ public class DodgeAnimationHandler {
         if (mc.level.getEntity(entityId) instanceof AbstractClientPlayer remotePlayer) {
             DodgeType[] values = DodgeType.values();
             int idx = Math.clamp(dodgeTypeOrdinal, 0, values.length - 1);
-            playDodge(remotePlayer, values[idx]);
+            playDodge(remotePlayer, values[idx], swimming);
         }
     }
 
-    private static ResourceLocation getAnimationId(DodgeType dodgeType) {
+    private static ResourceLocation getAnimationId(DodgeType dodgeType, boolean swimming) {
+        if (swimming) {
+            return switch (dodgeType) {
+                case ROLL_FORWARD -> ANIM_SWIM_FORWARD;
+                case DASH_BACK -> ANIM_SWIM_BACK;
+                case DASH_LEFT -> ANIM_SWIM_LEFT;
+                case DASH_RIGHT -> ANIM_SWIM_RIGHT;
+            };
+        }
         return switch (dodgeType) {
             case ROLL_FORWARD -> ANIM_ROLL_FORWARD;
             case DASH_BACK -> ANIM_DASH_BACK;

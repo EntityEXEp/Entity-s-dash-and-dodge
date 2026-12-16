@@ -11,7 +11,8 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record DodgeAnimSyncPayload(
         int entityId,
-        int dodgeTypeOrdinal
+        int dodgeTypeOrdinal,
+        boolean swimming
 ) implements CustomPacketPayload {
 
     public static final Type<DodgeAnimSyncPayload> TYPE =
@@ -20,6 +21,7 @@ public record DodgeAnimSyncPayload(
     public static final StreamCodec<ByteBuf, DodgeAnimSyncPayload> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, DodgeAnimSyncPayload::entityId,
             ByteBufCodecs.VAR_INT, DodgeAnimSyncPayload::dodgeTypeOrdinal,
+            ByteBufCodecs.BOOL, DodgeAnimSyncPayload::swimming,
             DodgeAnimSyncPayload::new
     );
 
@@ -29,6 +31,6 @@ public record DodgeAnimSyncPayload(
     }
 
     public static void handleOnClient(DodgeAnimSyncPayload payload, IPayloadContext context) {
-        DodgeAnimationHandler.playRemoteDodge(payload.entityId(), payload.dodgeTypeOrdinal());
+        DodgeAnimationHandler.playRemoteDodge(payload.entityId(), payload.dodgeTypeOrdinal(), payload.swimming());
     }
 }

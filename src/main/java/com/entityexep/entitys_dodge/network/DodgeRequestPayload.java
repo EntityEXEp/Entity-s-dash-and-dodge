@@ -47,8 +47,10 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
         }
 
         boolean onGround = player.onGround();
+        boolean inWater = player.isInWater();
+        boolean swimming = player.isSwimming();
         int foodLevel = player.getFoodData().getFoodLevel();
-        if (!canPlayerDodge(player, onGround, foodLevel)) {
+        if (!canPlayerDodge(player, onGround, inWater, foodLevel)) {
             return;
         }
 
@@ -62,13 +64,14 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
             }
         }
 
-        Vec3 direction = resolveWorldDirection(player, fwd, str);
+        boolean swimDodge = inWater && swimming;
+        Vec3 direction = resolveDodgeDirection(player, fwd, str, swimDodge);
         if (direction == null) {
             return;
         }
 
         DodgeType dodgeType = DodgeType.fromInput(fwd, str);
-        double power = computeDodgePower(player, dodgeType, onGround, foodLevel);
+        double power = computeDodgePower(player, dodgeType, onGround, inWater, foodLevel);
 
         int charges = getOrInitCharges(player);
         boolean infinite = player.isCreative() && Config.INFINITE_STAMINA_IN_CREATIVE.getAsBoolean();
@@ -92,21 +95,25 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
         PacketDistributor.sendToPlayer(player, new DodgeConfirmPayload(
                 dodgeType.ordinal(),
                 direction.x,
+                direction.y,
                 direction.z,
                 finalPower,
                 Config.DODGE_UPWARD_LIFT.get(),
-                onGround
+                onGround,
+                inWater,
+                swimming
         ));
         PacketDistributor.sendToPlayersTrackingEntity(player, new DodgeAnimSyncPayload(
                 player.getId(),
-                dodgeType.ordinal()
+                dodgeType.ordinal(),
+                swimDodge
         ));
 
-        spawnDodgeFeedback(player, dodgeType, onGround);
+        spawnDodgeFeedback(player, dodgeType, onGround, inWater);
         NeoForge.EVENT_BUS.post(new DodgeEvent.Post(player, dodgeType, finalPower, finalCost));
     }
 
-    private static boolean canPlayerDodge(ServerPlayer player, boolean onGround, int foodLevel) {
+    private static boolean canPlayerDodge(ServerPlayer player, boolean onGround, boolean inWater, int foodLevel) {
         if (!player.isAlive()
                 || player.isSpectator()
                 || player.isPassenger()
@@ -114,11 +121,14 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
                 || player.getAbilities().flying
                 || player.isFallFlying()
                 || player.onClimbable()
-                || player.isInWater()
                 || player.isInLava()) {
             return false;
         }
-        if (!onGround && !Config.ALLOW_IN_AIR.getAsBoolean()) {
+        if (inWater) {
+            if (!Config.ALLOW_IN_WATER.getAsBoolean()) {
+                return false;
+            }
+        } else if (!onGround && !Config.ALLOW_IN_AIR.getAsBoolean()) {
             return false;
         }
         if (player.getData(DodgeAttachments.COOLDOWN_TICKS) > 0) {
@@ -129,10 +139,19 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
                 || foodLevel > Config.BLOCK_DODGE_HUNGER_THRESHOLD.get();
     }
 
-    private static Vec3 resolveWorldDirection(ServerPlayer player, int fwd, int str) {
+    private static Vec3 resolveDodgeDirection(ServerPlayer player, int fwd, int str, boolean use3DSwim) {
         float yawRad = player.getYRot() * Mth.DEG_TO_RAD;
         double sin = Mth.sin(yawRad);
         double cos = Mth.cos(yawRad);
+
+        if (use3DSwim) {
+            Vec3 look = player.getLookAngle();
+            Vec3 combined = look.scale(fwd).add(cos * str, 0.0, sin * str);
+            if (combined.lengthSqr() < 1.0E-6) {
+                return null;
+            }
+            return combined.normalize();
+        }
 
         double dirX = str * cos - fwd * sin;
         double dirZ = fwd * cos + str * sin;
@@ -144,12 +163,20 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
         return horiz.normalize();
     }
 
-    private static double computeDodgePower(ServerPlayer player, DodgeType dodgeType, boolean onGround, int foodLevel) {
+    private static double computeDodgePower(
+            ServerPlayer player,
+            DodgeType dodgeType,
+            boolean onGround,
+            boolean inWater,
+            int foodLevel
+    ) {
         double power = Config.DODGE_POWER.get();
         if (dodgeType.isForwardRoll()) {
             power *= Config.ROLL_FORWARD_MULTIPLIER.get();
         }
-        if (!onGround) {
+        if (inWater) {
+            power *= Config.WATER_DODGE_MULTIPLIER.get();
+        } else if (!onGround) {
             power *= Config.AIR_DODGE_MULTIPLIER.get();
         }
         if (!player.isCreative()
@@ -201,8 +228,26 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
         DodgeEvents.syncStamina(player);
     }
 
-    private static void spawnDodgeFeedback(ServerPlayer player, DodgeType dodgeType, boolean onGround) {
+    private static void spawnDodgeFeedback(
+            ServerPlayer player,
+            DodgeType dodgeType,
+            boolean onGround,
+            boolean inWater
+    ) {
         if (!(player.level() instanceof ServerLevel level)) {
+            return;
+        }
+
+        if (inWater) {
+            float pitch = dodgeType.isForwardRoll() ? 1.05F : 1.25F;
+            level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                    SoundEvents.GENERIC_SWIM, SoundSource.PLAYERS, 0.65F, pitch);
+            level.sendParticles(ParticleTypes.BUBBLE,
+                    player.getX(), player.getY() + 0.5, player.getZ(),
+                    12, 0.30, 0.25, 0.30, 0.06);
+            level.sendParticles(ParticleTypes.SPLASH,
+                    player.getX(), player.getY() + 0.6, player.getZ(),
+                    6, 0.25, 0.15, 0.25, 0.05);
             return;
         }
 
