@@ -16,10 +16,10 @@ public class StaminaHudOverlay {
             ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "stamina_arrows");
 
     private static final int MAX_ROWS_PER_COLUMN = 3;
-    private static final int FALLBACK_VERT_W = 4;
-    private static final int FALLBACK_VERT_H = 6;
-    private static final int FALLBACK_HORIZ_W = 11;
-    private static final int FALLBACK_HORIZ_H = 3;
+    private static final int FALLBACK_VERT_W = 6;
+    private static final int FALLBACK_VERT_H = 8;
+    private static final int FALLBACK_HORIZ_W = 13;
+    private static final int FALLBACK_HORIZ_H = 5;
 
     private StaminaHudOverlay() {
     }
@@ -296,25 +296,56 @@ public class StaminaHudOverlay {
             int rgb,
             float opacity
     ) {
-        int bgAlpha = Math.clamp(Math.round(0x70 * opacity), 0, 255);
+        // 1px dark Minecraft-style pixel border
+        int borderAlpha = Math.clamp(Math.round(0xD8 * opacity), 0, 255);
+        int borderColor = (borderAlpha << 24) | 0x090C12;
+        graphics.fill(x, y, x + w, y + 1, borderColor);
+        graphics.fill(x, y + h - 1, x + w, y + h, borderColor);
+        graphics.fill(x, y + 1, x + 1, y + h - 1, borderColor);
+        graphics.fill(x + w - 1, y + 1, x + w, y + h - 1, borderColor);
+
+        int innerX = x + 1;
+        int innerY = y + 1;
+        int innerW = Math.max(1, w - 2);
+        int innerH = Math.max(1, h - 2);
+
+        int bgAlpha = Math.clamp(Math.round(0x80 * opacity), 0, 255);
         int bgColor = (bgAlpha << 24) | 0x181C24;
-        graphics.fill(x, y, x + w, y + h, bgColor);
+        graphics.fill(innerX, innerY, innerX + innerW, innerY + innerH, bgColor);
 
         if (fill <= 0.0F) {
             return;
         }
 
         boolean full = fill >= 0.999F;
-        int fillAlpha = Math.clamp(Math.round((full ? 0xEE : 0xB8) * opacity), 0, 255);
+        int fillAlpha = Math.clamp(Math.round((full ? 0xF2 : 0xB8) * opacity), 0, 255);
         int fillColor = (fillAlpha << 24) | rgb;
+        int highlightColor = (fillAlpha << 24) | lightenRgb(rgb, 0.28F);
 
         if (verticalFill) {
-            int fillH = full ? h : Math.max(1, Math.round(fill * h));
-            graphics.fill(x, y + h - fillH, x + w, y + h, fillColor);
+            int fillH = full ? innerH : Math.max(1, Math.round(fill * innerH));
+            int fillTop = innerY + innerH - fillH;
+            graphics.fill(innerX, fillTop, innerX + innerW, innerY + innerH, fillColor);
+            if (full && innerW >= 2) {
+                graphics.fill(innerX, fillTop, innerX + 1, innerY + innerH, highlightColor);
+            }
         } else {
-            int fillW = full ? w : Math.max(1, Math.round(fill * w));
-            graphics.fill(x, y, x + fillW, y + h, fillColor);
+            int fillW = full ? innerW : Math.max(1, Math.round(fill * innerW));
+            graphics.fill(innerX, innerY, innerX + fillW, innerY + innerH, fillColor);
+            if (full && innerH >= 2) {
+                graphics.fill(innerX, innerY, innerX + fillW, innerY + 1, highlightColor);
+            }
         }
+    }
+
+    private static int lightenRgb(int rgb, float factor) {
+        int r = (rgb >> 16) & 0xFF;
+        int g = (rgb >> 8) & 0xFF;
+        int b = rgb & 0xFF;
+        r = Math.min(255, Math.round(r + (255 - r) * factor));
+        g = Math.min(255, Math.round(g + (255 - g) * factor));
+        b = Math.min(255, Math.round(b + (255 - b) * factor));
+        return (r << 16) | (g << 8) | b;
     }
 
     private static void enableClip(GuiGraphics graphics, int x, int y, int w, int h, float fill, boolean verticalFill) {
