@@ -13,7 +13,7 @@
   "entitys_dodge.configuration.dodgePower": "Dodge Speed",
   "entitys_dodge.configuration.rollForwardMultiplier": "Forward Roll Multiplier",
   "entitys_dodge.configuration.dodgeUpwardLift": "Ground Dodge Hop",
-  "entitys_dodge.configuration.cooldownSeconds": "Delay Between Dodges (Seconds)",
+  "entitys_dodge.configuration.cooldownSeconds": "Cooldown Between Dodges (Seconds)",
   "entitys_dodge.configuration.allowInAir": "Allow Air Dodge",
   "entitys_dodge.configuration.airDodgeMultiplier": "Air Dodge Multiplier",
   "entitys_dodge.configuration.backstepWhenStill": "Backstep When Standing Still",
@@ -23,6 +23,7 @@
   "entitys_dodge.configuration.maxStaminaCharges": "Max Stamina Arrows",
   "entitys_dodge.configuration.staminaRegenSeconds": "Arrow Regen Time (Seconds)",
   "entitys_dodge.configuration.staminaRegenDelaySeconds": "Pause Before Regen (Seconds)",
+  "entitys_dodge.configuration.resetRegenOnDodge": "Reset Regen Progress on Dodge",
   "entitys_dodge.configuration.infiniteStaminaInCreative": "Infinite Stamina in Creative",
 
   "entitys_dodge.configuration.survival": "Survival (Hunger & Armor)",
@@ -47,7 +48,13 @@
   "entitys_dodge.configuration.showStaminaHud": "Show Stamina HUD",
   "entitys_dodge.configuration.hideHudWhenFull": "Hide HUD When Full",
   "entitys_dodge.configuration.hudPosition": "HUD Position",
-  "entitys_dodge.configuration.arrowTheme": "Arrow Color Theme",
+  "entitys_dodge.configuration.textureName": "Custom Texture Name",
+  "entitys_dodge.configuration.tintTexture": "Tint Single Texture",
+  "entitys_dodge.configuration.arrowTheme": "Color Theme",
+  "entitys_dodge.configuration.customColorHex": "Custom Hex Color (#RRGGBB)",
+  "entitys_dodge.configuration.arrowSize": "Icon Height (0 = Auto)",
+  "entitys_dodge.configuration.arrowSpacing": "Icon Spacing (Pixels)",
+  "entitys_dodge.configuration.hudOpacity": "HUD Opacity",
   "entitys_dodge.configuration.hudOffsetX": "Horizontal Offset (X)",
   "entitys_dodge.configuration.hudOffsetY": "Vertical Offset (Y)"
 }
