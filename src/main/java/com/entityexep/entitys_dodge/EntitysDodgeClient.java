@@ -116,6 +116,7 @@ public class EntitysDodgeClient {
         if (!infinite && !ClientStaminaData.hasCharge()) {
             return false;
         }
+        boolean inWater = player.isInWater();
         if (!player.isAlive()
                 || player.isSpectator()
                 || player.isPassenger()
@@ -123,9 +124,11 @@ public class EntitysDodgeClient {
                 || player.getAbilities().flying
                 || player.isFallFlying()
                 || player.onClimbable()
-                || player.isInWater()
                 || player.isInLava()) {
             return false;
+        }
+        if (inWater) {
+            return ClientStaminaData.isWaterDodgeAllowed();
         }
         return player.onGround() || ClientStaminaData.isAirDodgeAllowed();
     }

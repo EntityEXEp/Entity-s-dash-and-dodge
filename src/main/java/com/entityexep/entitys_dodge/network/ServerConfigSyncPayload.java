@@ -14,6 +14,7 @@ public record ServerConfigSyncPayload(
         int blockDodgeHungerThreshold,
         boolean infiniteInCreative,
         boolean allowInAir,
+        boolean allowInWater,
         boolean backstepWhenStill
 ) implements CustomPacketPayload {
 
@@ -25,6 +26,7 @@ public record ServerConfigSyncPayload(
             ByteBufCodecs.VAR_INT, ServerConfigSyncPayload::blockDodgeHungerThreshold,
             ByteBufCodecs.BOOL, ServerConfigSyncPayload::infiniteInCreative,
             ByteBufCodecs.BOOL, ServerConfigSyncPayload::allowInAir,
+            ByteBufCodecs.BOOL, ServerConfigSyncPayload::allowInWater,
             ByteBufCodecs.BOOL, ServerConfigSyncPayload::backstepWhenStill,
             ServerConfigSyncPayload::new
     );
@@ -40,6 +42,7 @@ public record ServerConfigSyncPayload(
                 payload.blockDodgeHungerThreshold(),
                 payload.infiniteInCreative(),
                 payload.allowInAir(),
+                payload.allowInWater(),
                 payload.backstepWhenStill()
         );
     }

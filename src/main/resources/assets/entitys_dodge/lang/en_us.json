@@ -16,6 +16,8 @@
   "entitys_dodge.configuration.cooldownSeconds": "Cooldown Between Dodges (Seconds)",
   "entitys_dodge.configuration.allowInAir": "Allow Air Dodge",
   "entitys_dodge.configuration.airDodgeMultiplier": "Air Dodge Multiplier",
+  "entitys_dodge.configuration.allowInWater": "Allow Water Dodge",
+  "entitys_dodge.configuration.waterDodgeMultiplier": "Water Dodge Multiplier",
   "entitys_dodge.configuration.backstepWhenStill": "Backstep When Standing Still",
 
   "entitys_dodge.configuration.stamina": "Stamina",

@@ -14,6 +14,8 @@ public class Config {
     public static final ModConfigSpec.DoubleValue COOLDOWN_SECONDS;
     public static final ModConfigSpec.BooleanValue ALLOW_IN_AIR;
     public static final ModConfigSpec.DoubleValue AIR_DODGE_MULTIPLIER;
+    public static final ModConfigSpec.BooleanValue ALLOW_IN_WATER;
+    public static final ModConfigSpec.DoubleValue WATER_DODGE_MULTIPLIER;
     public static final ModConfigSpec.BooleanValue BACKSTEP_WHEN_STILL;
 
     public static final ModConfigSpec.IntValue MAX_STAMINA_CHARGES;
@@ -55,6 +57,12 @@ public class Config {
         AIR_DODGE_MULTIPLIER = BUILDER
                 .comment("Force multiplier when dodging mid-air (lower than 1.0 because air has less drag than ground).")
                 .defineInRange("airDodgeMultiplier", 0.45, 0.1, 2.0);
+        ALLOW_IN_WATER = BUILDER
+                .comment("Allow dodging while in water.")
+                .define("allowInWater", true);
+        WATER_DODGE_MULTIPLIER = BUILDER
+                .comment("Force multiplier when dodging in water.")
+                .defineInRange("waterDodgeMultiplier", 0.80, 0.1, 2.0);
         BACKSTEP_WHEN_STILL = BUILDER
                 .comment("Dodge backward if no movement key is pressed.")
                 .define("backstepWhenStill", true);
