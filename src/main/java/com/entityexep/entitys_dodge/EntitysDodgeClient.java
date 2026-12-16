@@ -4,12 +4,14 @@ import org.lwjgl.glfw.GLFW;
 import com.entityexep.entitys_dodge.client.ClientConfig;
 import com.entityexep.entitys_dodge.client.ClientDodgeHandler;
 import com.entityexep.entitys_dodge.client.ClientStaminaData;
+import com.entityexep.entitys_dodge.client.HudTextureRegistry;
 import com.entityexep.entitys_dodge.client.StaminaHudOverlay;
 import com.entityexep.entitys_dodge.network.DodgeRequestPayload;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -17,6 +19,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
@@ -44,6 +47,7 @@ public class EntitysDodgeClient {
 
         modEventBus.addListener(EntitysDodgeClient::registerKeyMappings);
         modEventBus.addListener(EntitysDodgeClient::registerGuiLayers);
+        modEventBus.addListener(EntitysDodgeClient::registerClientReloadListeners);
 
         NeoForge.EVENT_BUS.addListener(ClientDodgeHandler::onClientTickPre);
         NeoForge.EVENT_BUS.addListener(EntitysDodgeClient::onClientTickPost);
@@ -56,6 +60,10 @@ public class EntitysDodgeClient {
 
     private static void registerGuiLayers(RegisterGuiLayersEvent event) {
         event.registerAbove(VanillaGuiLayers.FOOD_LEVEL, StaminaHudOverlay.LAYER_ID, StaminaHudOverlay::render);
+    }
+
+    private static void registerClientReloadListeners(RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener((ResourceManagerReloadListener) HudTextureRegistry::reload);
     }
 
     private static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
