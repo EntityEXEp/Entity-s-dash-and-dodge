@@ -37,6 +37,8 @@ public class ClientDodgeHandler {
         if (onGround) {
             player.fallDistance = 0.0F;
         }
+
+        DodgeCameraHandler.startDodge(dodgeType);
     }
 
     public static void onClientTickPost() {
@@ -46,6 +48,7 @@ public class ClientDodgeHandler {
         if (pendingRequestTicks > 0) {
             pendingRequestTicks--;
         }
+        DodgeCameraHandler.tick();
     }
 
     public static void markDodgeRequested() {
@@ -59,5 +62,6 @@ public class ClientDodgeHandler {
     public static void clear() {
         clientCooldownTicks = 0;
         pendingRequestTicks = 0;
+        DodgeCameraHandler.clear();
     }
 }

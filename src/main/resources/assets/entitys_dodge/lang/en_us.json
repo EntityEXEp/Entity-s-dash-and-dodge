@@ -56,5 +56,10 @@
   "entitys_dodge.configuration.arrowSpacing": "Icon Spacing (Pixels)",
   "entitys_dodge.configuration.hudOpacity": "HUD Opacity",
   "entitys_dodge.configuration.hudOffsetX": "Horizontal Offset (X)",
-  "entitys_dodge.configuration.hudOffsetY": "Vertical Offset (Y)"
+  "entitys_dodge.configuration.hudOffsetY": "Vertical Offset (Y)",
+
+  "entitys_dodge.configuration.camera": "Dodge Camera",
+  "entitys_dodge.configuration.camera.title": "Dodge Camera",
+  "entitys_dodge.configuration.cameraMode": "Camera Motion Mode",
+  "entitys_dodge.configuration.cameraFirstPersonOnly": "First-Person Camera Effects Only"
 }

@@ -23,7 +23,7 @@ sourceSets.main.resources {
 
     // Exclude common development only resources from finalized outputs
     exclude("**/*.bbmodel") // BlockBench project files
-    exclude("src/generated/**/.cache") // datagen cache files
+    exclude("**/.cache/**") // datagen cache files
 }
 
 repositories {
@@ -126,7 +126,6 @@ dependencies {
     // compileOnly "mezz.jei:jei-${mc_version}-neoforge-api:${jei_version}"
     // We add the full version to localRuntime, not runtimeOnly, so that we do not publish a dependency on it
     // localRuntime "mezz.jei:jei-${mc_version}-neoforge:${jei_version}"
-   dependencies {
     implementation("com.zigythebird.playeranim:PlayerAnimationLibNeo:${pal_version}") {
         exclude group: 'com.google.code.gson'
         exclude group: 'org.slf4j'
@@ -152,7 +151,6 @@ dependencies {
         exclude group: 'org.checkerframework'
         exclude group: 'ca.weblite'
     }
-}
 
     // Example mod dependency using a mod jar from ./libs with a flat dir repository
     // This maps to ./libs/coolmod-${mc_version}-${coolmod_version}.jar
