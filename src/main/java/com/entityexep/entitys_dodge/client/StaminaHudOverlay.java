@@ -7,7 +7,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
 
 public class StaminaHudOverlay {
     public static final ResourceLocation LAYER_ID =
@@ -43,8 +45,8 @@ public class StaminaHudOverlay {
         boolean vertical = position == ClientConfig.HudPosition.RIGHT_OF_HOTBAR;
 
         HudTextureRegistry.ResolvedIcon icon = HudTextureRegistry.resolve(ClientConfig.TEXTURE_NAME.get(), vertical);
-        int iconW = resolveWidth(icon, vertical);
         int iconH = resolveHeight(icon, vertical);
+        int iconW = resolveWidth(icon, iconH, vertical);
         int spacing = ClientConfig.ARROW_SPACING.get();
         float opacity = ClientConfig.HUD_OPACITY.get().floatValue();
         int rgb = ClientConfig.getActiveColorRgb();
@@ -141,22 +143,33 @@ public class StaminaHudOverlay {
         if (!hasSurvivalBars) {
             return screenHeight - 25 - iconH;
         }
-        int y = screenHeight - 40 - iconH;
+        float maxHealth = Math.max(player.getMaxHealth(), (float) Mth.ceil(player.getHealth()));
+        int absorb = Mth.ceil(player.getAbsorptionAmount());
+        int totalHearts = Math.max(1, Mth.ceil((maxHealth + absorb) / 2.0F));
+        int rows = Mth.ceil(totalHearts / 10.0F);
+        int rowHeight = Math.max(10 - (rows - 2), 3);
+
+        int topBarY = screenHeight - 39 - (rows - 1) * rowHeight;
         if (player.getArmorValue() > 0) {
-            y -= 10;
+            topBarY -= 10;
         }
-        return y;
+        return topBarY - 1 - iconH;
     }
 
     private static int computeFoodBarTop(LocalPlayer player, int screenHeight, int iconH, boolean hasSurvivalBars) {
         if (!hasSurvivalBars) {
             return screenHeight - 25 - iconH;
         }
-        int y = screenHeight - 40 - iconH;
-        if (player.isUnderWater() || player.getAirSupply() < player.getMaxAirSupply()) {
-            y -= 10;
+        int rows = 1;
+        if (player.getVehicle() instanceof LivingEntity mount && mount.showVehicleHealth()) {
+            int mountHearts = Mth.ceil(mount.getMaxHealth() / 2.0F);
+            rows = Mth.clamp(Mth.ceil(mountHearts / 10.0F), 1, 3);
         }
-        return y;
+        if (player.isUnderWater() || player.getAirSupply() < player.getMaxAirSupply()) {
+            rows += 1;
+        }
+        int topBarY = screenHeight - 39 - (rows - 1) * 10;
+        return topBarY - 1 - iconH;
     }
 
     private static int resolveHeight(HudTextureRegistry.ResolvedIcon icon, boolean vertical) {
@@ -171,11 +184,10 @@ public class StaminaHudOverlay {
         return nativeH <= 18 ? nativeH : 11;
     }
 
-    private static int resolveWidth(HudTextureRegistry.ResolvedIcon icon, boolean vertical) {
+    private static int resolveWidth(HudTextureRegistry.ResolvedIcon icon, int drawH, boolean vertical) {
         if (icon == null) {
             return vertical ? FALLBACK_VERT_W : FALLBACK_HORIZ_W;
         }
-        int drawH = resolveHeight(icon, vertical);
         HudTextureRegistry.TextureEntry entry = icon.foreground();
         return Math.max(1, Math.round(drawH * (entry.width() / (float) entry.height())));
     }

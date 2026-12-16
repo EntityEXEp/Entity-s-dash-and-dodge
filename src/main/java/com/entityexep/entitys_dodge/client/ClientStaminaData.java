@@ -11,6 +11,13 @@ public class ClientStaminaData {
     private static int regenNeededTicks = 35;
     private static int delayTicks = 0;
 
+    // Gameplay rules synced from the server's COMMON config
+    private static int cooldownTicks = 23;
+    private static int blockDodgeHungerThreshold = 0;
+    private static boolean infiniteStaminaInCreative = false;
+    private static boolean allowInAir = true;
+    private static boolean backstepWhenStill = true;
+
     private ClientStaminaData() {
     }
 
@@ -22,12 +29,26 @@ public class ClientStaminaData {
             int newDelayTicks
     ) {
         initialized = true;
-        charges = newCharges;
         maxCharges = Math.max(1, newMaxCharges);
+        charges = Math.clamp(newCharges, 0, maxCharges);
         regenTicks = Math.max(0, newRegenTicks);
         prevRegenTicks = regenTicks;
         regenNeededTicks = Math.max(1, newRegenNeededTicks);
         delayTicks = Math.max(0, newDelayTicks);
+    }
+
+    public static void updateServerRules(
+            int newCooldownTicks,
+            int newBlockDodgeHungerThreshold,
+            boolean newInfiniteInCreative,
+            boolean newAllowInAir,
+            boolean newBackstepWhenStill
+    ) {
+        cooldownTicks = Math.max(1, newCooldownTicks);
+        blockDodgeHungerThreshold = Math.clamp(newBlockDodgeHungerThreshold, 0, 20);
+        infiniteStaminaInCreative = newInfiniteInCreative;
+        allowInAir = newAllowInAir;
+        backstepWhenStill = newBackstepWhenStill;
     }
 
     public static void tick() {
@@ -63,6 +84,11 @@ public class ClientStaminaData {
         prevRegenTicks = 0;
         regenNeededTicks = 35;
         delayTicks = 0;
+        cooldownTicks = 23;
+        blockDodgeHungerThreshold = 0;
+        infiniteStaminaInCreative = false;
+        allowInAir = true;
+        backstepWhenStill = true;
     }
 
     public static boolean isInitialized() {
@@ -87,6 +113,26 @@ public class ClientStaminaData {
 
     public static boolean isRegenPaused() {
         return delayTicks > 0;
+    }
+
+    public static int getCooldownTicks() {
+        return cooldownTicks;
+    }
+
+    public static int getBlockDodgeHungerThreshold() {
+        return blockDodgeHungerThreshold;
+    }
+
+    public static boolean isInfiniteStaminaInCreative() {
+        return infiniteStaminaInCreative;
+    }
+
+    public static boolean isAirDodgeAllowed() {
+        return allowInAir;
+    }
+
+    public static boolean isBackstepWhenStill() {
+        return backstepWhenStill;
     }
 
     public static float getChargeFill(int index, float partialTick) {
