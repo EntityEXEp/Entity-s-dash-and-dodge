@@ -1,6 +1,7 @@
 package com.entityexep.entitys_dodge;
 
 import org.slf4j.Logger;
+import com.entityexep.entitys_dodge.network.DodgeAnimSyncPayload;
 import com.entityexep.entitys_dodge.network.DodgeConfirmPayload;
 import com.entityexep.entitys_dodge.network.DodgeRequestPayload;
 import com.entityexep.entitys_dodge.network.ServerConfigSyncPayload;
@@ -56,6 +57,11 @@ public class EntitysDodge {
                 ServerConfigSyncPayload.TYPE,
                 ServerConfigSyncPayload.STREAM_CODEC,
                 ServerConfigSyncPayload::handleOnClient
+        );
+        registrar.playToClient(
+                DodgeAnimSyncPayload.TYPE,
+                DodgeAnimSyncPayload.STREAM_CODEC,
+                DodgeAnimSyncPayload::handleOnClient
         );
     }
 }

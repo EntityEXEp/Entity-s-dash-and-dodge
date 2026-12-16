@@ -7,7 +7,7 @@ import net.neoforged.neoforge.client.event.ViewportEvent;
 
 public class DodgeCameraHandler {
     private static final int SUBTLE_DURATION_TICKS = 8;
-    private static final int FULL_ROLL_DURATION_TICKS = 11;
+    private static final int FULL_ROLL_DURATION_TICKS = 14;
     private static final int FULL_DASH_DURATION_TICKS = 9;
 
     private static DodgeType activeType = DodgeType.DASH_BACK;
@@ -70,7 +70,7 @@ public class DodgeCameraHandler {
         float progress = Mth.clamp((elapsedTicks + partialTick) / (float) durationTicks, 0.0F, 1.0F);
 
         if (mode == ClientConfig.CameraMode.FULL_ROLL && activeType.isForwardRoll()) {
-            float flipProgress = easeInOutCubic(progress);
+            float flipProgress = easeFrontRoll(progress);
             event.setPitch(event.getPitch() + 360.0F * flipProgress);
             return;
         }
@@ -92,9 +92,9 @@ public class DodgeCameraHandler {
         durationTicks = 0;
     }
 
-    private static float easeInOutCubic(float t) {
-        return t < 0.5F
-                ? 4.0F * t * t * t
-                : 1.0F - (float) Math.pow(-2.0 * t + 2.0, 3.0) / 2.0F;
+    private static float easeFrontRoll(float t) {
+        float sine = 0.5F - 0.5F * Mth.cos(t * Mth.PI);
+        float easeOut = 1.0F - (float) Math.pow(1.0F - t, 2.2);
+        return 0.45F * sine + 0.55F * easeOut;
     }
 }
