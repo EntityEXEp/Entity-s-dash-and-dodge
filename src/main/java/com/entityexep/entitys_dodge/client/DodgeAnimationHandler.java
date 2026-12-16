@@ -14,6 +14,7 @@ import com.zigythebird.playeranimcore.enums.PlayState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.fml.ModList;
 
 public class DodgeAnimationHandler {
     public static final ResourceLocation ANIMATION_LAYER_ID =
@@ -21,6 +22,8 @@ public class DodgeAnimationHandler {
 
     private static final ResourceLocation ANIM_ROLL_FORWARD =
             ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "roll_forward");
+    private static final ResourceLocation ANIM_DASH_FORWARD =
+            ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "dash_forward");
     private static final ResourceLocation ANIM_DASH_BACK =
             ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "dash_back");
     private static final ResourceLocation ANIM_DASH_LEFT =
@@ -30,6 +33,8 @@ public class DodgeAnimationHandler {
 
     private static final ResourceLocation ANIM_SWIM_FORWARD =
             ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "swim_forward");
+    private static final ResourceLocation ANIM_SWIM_DASH_FORWARD =
+            ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "swim_dash_forward");
     private static final ResourceLocation ANIM_SWIM_BACK =
             ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "swim_back");
     private static final ResourceLocation ANIM_SWIM_LEFT =
@@ -72,7 +77,7 @@ public class DodgeAnimationHandler {
             return;
         }
 
-        ResourceLocation animId = getAnimationId(dodgeType, swimming);
+        ResourceLocation animId = getAnimationId(player, dodgeType, swimming);
         if (!PlayerAnimResources.hasAnimation(animId)) {
             return;
         }
@@ -99,17 +104,23 @@ public class DodgeAnimationHandler {
         }
     }
 
-    private static ResourceLocation getAnimationId(DodgeType dodgeType, boolean swimming) {
+    private static ResourceLocation getAnimationId(AbstractClientPlayer player, DodgeType dodgeType, boolean swimming) {
+        Minecraft mc = Minecraft.getInstance();
+        boolean suppressFirstPersonFlip = player == mc.player
+                && mc.options.getCameraType().isFirstPerson()
+                && ClientConfig.CAMERA_MODE.get() != ClientConfig.CameraMode.FULL_ROLL
+                && ModList.get().isLoaded("firstperson");
+
         if (swimming) {
             return switch (dodgeType) {
-                case ROLL_FORWARD -> ANIM_SWIM_FORWARD;
+                case ROLL_FORWARD -> suppressFirstPersonFlip ? ANIM_SWIM_DASH_FORWARD : ANIM_SWIM_FORWARD;
                 case DASH_BACK -> ANIM_SWIM_BACK;
                 case DASH_LEFT -> ANIM_SWIM_LEFT;
                 case DASH_RIGHT -> ANIM_SWIM_RIGHT;
             };
         }
         return switch (dodgeType) {
-            case ROLL_FORWARD -> ANIM_ROLL_FORWARD;
+            case ROLL_FORWARD -> suppressFirstPersonFlip ? ANIM_DASH_FORWARD : ANIM_ROLL_FORWARD;
             case DASH_BACK -> ANIM_DASH_BACK;
             case DASH_LEFT -> ANIM_DASH_LEFT;
             case DASH_RIGHT -> ANIM_DASH_RIGHT;

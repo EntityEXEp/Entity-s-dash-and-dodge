@@ -33,7 +33,7 @@ public class DodgeConfigScreen extends Screen {
     private static final int HEADER_HEIGHT = 56;
     private static final int FOOTER_HEIGHT = 36;
     private static final int ITEM_HEIGHT = 25;
-    private static final int ROW_WIDTH = 310;
+    private static final int ROW_WIDTH = 356;
     private static final int CONTROL_WIDTH = 130;
     private static final int RESET_WIDTH = 20;
 
@@ -191,6 +191,7 @@ public class DodgeConfigScreen extends Screen {
             this.hudTabButton.active = this.activeTab != Tab.HUD;
         }
         if (this.unitToggleButton != null) {
+            this.unitToggleButton.visible = this.activeTab == Tab.GAMEPLAY;
             this.unitToggleButton.setMessage(getUnitsButtonLabel());
         }
         if (this.resetTabButton != null) {
