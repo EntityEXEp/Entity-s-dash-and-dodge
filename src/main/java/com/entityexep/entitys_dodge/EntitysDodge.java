@@ -3,6 +3,7 @@ package com.entityexep.entitys_dodge;
 import org.slf4j.Logger;
 import com.entityexep.entitys_dodge.network.DodgeConfirmPayload;
 import com.entityexep.entitys_dodge.network.DodgeRequestPayload;
+import com.entityexep.entitys_dodge.network.ServerConfigSyncPayload;
 import com.entityexep.entitys_dodge.network.StaminaSyncPayload;
 import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.IEventBus;
@@ -22,11 +23,14 @@ public class EntitysDodge {
         DodgeAttachments.ATTACHMENT_TYPES.register(modEventBus);
 
         modEventBus.addListener(this::registerPayloads);
+        modEventBus.addListener(DodgeEvents::onConfigReloading);
         NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerLoggedIn);
+        NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerLoggedOut);
         NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerRespawn);
         NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerChangedDimension);
         NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerTick);
         NeoForge.EVENT_BUS.addListener(DodgeEvents::onLivingIncomingDamage);
+        NeoForge.EVENT_BUS.addListener(DodgeEvents::onServerStopping);
 
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
     }
@@ -47,6 +51,11 @@ public class EntitysDodge {
                 DodgeConfirmPayload.TYPE,
                 DodgeConfirmPayload.STREAM_CODEC,
                 DodgeConfirmPayload::handleOnClient
+        );
+        registrar.playToClient(
+                ServerConfigSyncPayload.TYPE,
+                ServerConfigSyncPayload.STREAM_CODEC,
+                ServerConfigSyncPayload::handleOnClient
         );
     }
 }

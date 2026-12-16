@@ -49,7 +49,6 @@ public class EntitysDodgeClient {
         modEventBus.addListener(EntitysDodgeClient::registerGuiLayers);
         modEventBus.addListener(EntitysDodgeClient::registerClientReloadListeners);
 
-        NeoForge.EVENT_BUS.addListener(ClientDodgeHandler::onClientTickPre);
         NeoForge.EVENT_BUS.addListener(EntitysDodgeClient::onClientTickPost);
         NeoForge.EVENT_BUS.addListener(EntitysDodgeClient::onClientLoggingOut);
     }
@@ -59,7 +58,7 @@ public class EntitysDodgeClient {
     }
 
     private static void registerGuiLayers(RegisterGuiLayersEvent event) {
-        event.registerAbove(VanillaGuiLayers.FOOD_LEVEL, StaminaHudOverlay.LAYER_ID, StaminaHudOverlay::render);
+        event.registerAbove(VanillaGuiLayers.AIR_LEVEL, StaminaHudOverlay.LAYER_ID, StaminaHudOverlay::render);
     }
 
     private static void registerClientReloadListeners(RegisterClientReloadListenersEvent event) {
@@ -80,27 +79,49 @@ public class EntitysDodgeClient {
 
         if (!mc.isPaused()) {
             ClientStaminaData.tick();
-            ClientDodgeHandler.onClientTickPost(player);
+            ClientDodgeHandler.onClientTickPost();
         }
 
-        if (mc.screen != null) {
+        if (mc.screen != null || mc.isPaused()) {
             while (DODGE_KEY.get().consumeClick()) {
-                // Drain queued key presses while a GUI screen is open
+                // Drain queued key presses while paused or inside a GUI screen
             }
             return;
         }
 
+        boolean triggered = false;
         while (DODGE_KEY.get().consumeClick()) {
-            if (ClientDodgeHandler.isOnCooldown()) {
-                continue;
+            if (!triggered && canAttemptDodge(player)) {
+                int forward = Math.round(Math.signum(player.input.forwardImpulse));
+                int strafe = Math.round(Math.signum(player.input.leftImpulse));
+                if (forward != 0 || strafe != 0 || ClientStaminaData.isBackstepWhenStill()) {
+                    ClientDodgeHandler.markDodgeRequested();
+                    PacketDistributor.sendToServer(new DodgeRequestPayload(forward, strafe));
+                    triggered = true;
+                }
             }
-            boolean infinite = player.isCreative() && Config.INFINITE_STAMINA_IN_CREATIVE.getAsBoolean();
-            if (!infinite && !ClientStaminaData.hasCharge()) {
-                continue;
-            }
-            int forward = Math.round(Math.signum(player.input.forwardImpulse));
-            int strafe = Math.round(Math.signum(player.input.leftImpulse));
-            PacketDistributor.sendToServer(new DodgeRequestPayload(forward, strafe));
         }
+    }
+
+    private static boolean canAttemptDodge(LocalPlayer player) {
+        if (ClientDodgeHandler.isDodgeBlocked()) {
+            return false;
+        }
+        boolean infinite = player.isCreative() && ClientStaminaData.isInfiniteStaminaInCreative();
+        if (!infinite && !ClientStaminaData.hasCharge()) {
+            return false;
+        }
+        if (!player.isAlive()
+                || player.isSpectator()
+                || player.isPassenger()
+                || player.isSleeping()
+                || player.getAbilities().flying
+                || player.isFallFlying()
+                || player.onClimbable()
+                || player.isInWater()
+                || player.isInLava()) {
+            return false;
+        }
+        return player.onGround() || ClientStaminaData.isAirDodgeAllowed();
     }
 }
