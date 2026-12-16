@@ -10,6 +10,7 @@ public class ClientConfig {
 
     public static final ModConfigSpec.BooleanValue SHOW_STAMINA_HUD;
     public static final ModConfigSpec.BooleanValue HIDE_HUD_WHEN_FULL;
+    public static final ModConfigSpec.BooleanValue DENIED_FEEDBACK_SOUND;
     public static final ModConfigSpec.EnumValue<HudPosition> HUD_POSITION;
     public static final ModConfigSpec.ConfigValue<String> TEXTURE_NAME;
     public static final ModConfigSpec.BooleanValue TINT_TEXTURE;
@@ -34,6 +35,9 @@ public class ClientConfig {
         HIDE_HUD_WHEN_FULL = BUILDER
                 .comment("Hide stamina HUD when all charges are full.")
                 .define("hideHudWhenFull", false);
+        DENIED_FEEDBACK_SOUND = BUILDER
+                .comment("Play a subtle sound when pressing Dash & Dodge without enough stamina or while blocked.")
+                .define("deniedFeedbackSound", true);
         HUD_POSITION = BUILDER
                 .comment("HUD placement: vertical beside the hotbar, or horizontal above food/health/below crosshair.")
                 .defineEnum("hudPosition", HudPosition.RIGHT_OF_HOTBAR);

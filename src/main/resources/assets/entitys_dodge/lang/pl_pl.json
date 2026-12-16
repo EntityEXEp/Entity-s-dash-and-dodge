@@ -2,6 +2,14 @@
   "key.categories.entitys_dodge": "Entity's Dash & Dodge",
   "key.entitys_dodge.dodge": "Zryw i unik",
 
+  "subtitles.entitys_dodge.dodge_dash": "Zryw i unik",
+  "subtitles.entitys_dodge.dodge_swim": "Zryw pod wodą",
+  "subtitles.entitys_dodge.perfect_dodge": "Perfekcyjny Unik!",
+  "subtitles.entitys_dodge.dodge_denied": "Unik niemożliwy",
+
+  "stat.entitys_dodge.dashes_performed": "Wykonane zrywy i uniki",
+  "stat.entitys_dodge.perfect_dodges": "Perfekcyjne uniki",
+
   "entitys_dodge.configuration.title": "Konfiguracja Entity's Dash & Dodge",
   "entitys_dodge.configuration.section.entitys_dodge.common.toml": "Rozgrywka i balans",
   "entitys_dodge.configuration.section.entitys_dodge.common.toml.title": "Rozgrywka i balans",
@@ -19,6 +27,7 @@
   "entitys_dodge.configuration.allowInWater": "Zryw i unik w wodzie",
   "entitys_dodge.configuration.waterDodgeMultiplier": "Mnożnik zrywu w wodzie",
   "entitys_dodge.configuration.backstepWhenStill": "Odskok w tył bez ruchu",
+  "entitys_dodge.configuration.allowWhileUsingItem": "Zryw podczas używania przedmiotu",
 
   "entitys_dodge.configuration.stamina": "Stamina",
   "entitys_dodge.configuration.stamina.title": "Stamina",
@@ -33,6 +42,7 @@
   "entitys_dodge.configuration.enableHungerPenalty": "Kara za niski poziom głodu",
   "entitys_dodge.configuration.weakDodgeHungerThreshold": "Próg głodu dla słabszego zrywu",
   "entitys_dodge.configuration.weakDodgeMultiplier": "Mnożnik siły przy głodzie",
+  "entitys_dodge.configuration.weakDodgeRegenMultiplier": "Spowolnienie regeneracji (głód)",
   "entitys_dodge.configuration.blockDodgeHungerThreshold": "Próg głodu blokujący zrywy",
   "entitys_dodge.configuration.enableArmorWeight": "Waga noszonego pancerza",
   "entitys_dodge.configuration.armorPowerPenaltyMax": "Maks. kara do prędkości (pancerz)",
@@ -49,6 +59,7 @@
   "entitys_dodge.configuration.hud.title": "Wskaźnik staminy (HUD)",
   "entitys_dodge.configuration.showStaminaHud": "Pokaż wskaźnik staminy",
   "entitys_dodge.configuration.hideHudWhenFull": "Ukryj HUD przy pełnej staminie",
+  "entitys_dodge.configuration.deniedFeedbackSound": "Dźwięk odmowy uniku",
   "entitys_dodge.configuration.hudPosition": "Pozycja wskaźnika HUD",
   "entitys_dodge.configuration.textureName": "Nazwa własnej tekstury",
   "entitys_dodge.configuration.tintTexture": "Barwienie pojedynczej tekstury",

@@ -1,6 +1,7 @@
 package com.entityexep.entitys_dodge;
 
 import com.entityexep.entitys_dodge.api.DodgeEvent;
+import com.entityexep.entitys_dodge.api.DodgeTags;
 import com.entityexep.entitys_dodge.api.DodgeType;
 import com.entityexep.entitys_dodge.network.ServerConfigSyncPayload;
 import com.entityexep.entitys_dodge.network.StaminaSyncPayload;
@@ -15,7 +16,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
@@ -29,13 +29,14 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 public class DodgeEvents {
+    private static final double MAX_ARMOR_POINTS = 20.0;
     private static final Map<UUID, Integer> LAST_SYNCED_REGEN_TICKS = new ConcurrentHashMap<>();
 
     private DodgeEvents() {
     }
 
     public static double getArmorFactor(Player player) {
-        return Math.min(1.0, Math.max(0, player.getArmorValue()) / 20.0);
+        return Math.min(1.0, Math.max(0, player.getArmorValue()) / MAX_ARMOR_POINTS);
     }
 
     public static int getEffectiveRegenTicks(Player player) {
@@ -46,7 +47,7 @@ public class DodgeEvents {
         if (Config.ENABLE_HUNGER_PENALTY.getAsBoolean()
                 && !player.isCreative()
                 && player.getFoodData().getFoodLevel() <= Config.WEAK_DODGE_HUNGER_THRESHOLD.get()) {
-            ticks *= 1.25;
+            ticks *= Config.WEAK_DODGE_REGEN_MULTIPLIER.get();
         }
         return Math.max(1, (int) Math.round(ticks));
     }
@@ -96,8 +97,8 @@ public class DodgeEvents {
         server.execute(() -> syncAllPlayers(server));
     }
 
-    private static void syncAllPlayers(MinecraftServer server) {
-        if (server.isStopped()) {
+    public static void syncAllPlayers(MinecraftServer server) {
+        if (server == null || server.isStopped()) {
             return;
         }
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -244,7 +245,7 @@ public class DodgeEvents {
     }
 
     private static void triggerPerfectDodge(ServerPlayer player, DamageSource source, float evadedDamage) {
-        DodgeType dodgeType = parseDodgeType(player.getData(DodgeAttachments.LAST_DODGE_TYPE));
+        DodgeType dodgeType = DodgeType.fromName(player.getData(DodgeAttachments.LAST_DODGE_TYPE));
         int refund = Config.PERFECT_DODGE_STAMINA_REFUND.get();
         int speedTicks = Config.secondsToTicks(Config.PERFECT_DODGE_SPEED_SECONDS.get());
 
@@ -254,7 +255,9 @@ public class DodgeEvents {
                 source,
                 evadedDamage,
                 refund,
-                speedTicks > 0
+                speedTicks > 0,
+                speedTicks,
+                0
         );
         NeoForge.EVENT_BUS.post(perfectEvent);
         if (perfectEvent.isCanceled()) {
@@ -276,8 +279,16 @@ public class DodgeEvents {
             syncStamina(player);
         }
 
-        if (perfectEvent.shouldGrantSpeedBoost() && speedTicks > 0) {
-            player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, speedTicks, 0, false, true, true));
+        int actualSpeedTicks = perfectEvent.getSpeedDurationTicks();
+        if (perfectEvent.shouldGrantSpeedBoost() && actualSpeedTicks > 0) {
+            player.addEffect(new MobEffectInstance(
+                    MobEffects.MOVEMENT_SPEED,
+                    actualSpeedTicks,
+                    perfectEvent.getSpeedAmplifier(),
+                    false,
+                    true,
+                    true
+            ));
         }
 
         if (player.level() instanceof ServerLevel level) {
@@ -290,24 +301,9 @@ public class DodgeEvents {
     }
 
     private static boolean canEvadeDamageSource(DamageSource source) {
-        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)
-                || source.is(DamageTypeTags.IS_FALL)
-                || source.is(DamageTypeTags.IS_FIRE)
-                || source.is(DamageTypeTags.IS_DROWNING)
-                || source.is(DamageTypeTags.IS_FREEZING)) {
+        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
             return false;
         }
-        return !source.is(DamageTypes.STARVE)
-                && !source.is(DamageTypes.IN_WALL)
-                && !source.is(DamageTypes.MAGIC)
-                && !source.is(DamageTypes.WITHER);
-    }
-
-    private static DodgeType parseDodgeType(String name) {
-        try {
-            return DodgeType.valueOf(name);
-        } catch (IllegalArgumentException ex) {
-            return DodgeType.DASH_BACK;
-        }
+        return !source.is(DodgeTags.DamageTypes.BYPASSES_DODGE_IFRAMES);
     }
 }

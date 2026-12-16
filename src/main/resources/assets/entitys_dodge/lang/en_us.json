@@ -2,6 +2,14 @@
   "key.categories.entitys_dodge": "Entity's Dash & Dodge",
   "key.entitys_dodge.dodge": "Dash & Dodge",
 
+  "subtitles.entitys_dodge.dodge_dash": "Dash & Dodge",
+  "subtitles.entitys_dodge.dodge_swim": "Swim dash",
+  "subtitles.entitys_dodge.perfect_dodge": "Perfect Dodge!",
+  "subtitles.entitys_dodge.dodge_denied": "Dash & Dodge failed",
+
+  "stat.entitys_dodge.dashes_performed": "Dashes & Dodges Performed",
+  "stat.entitys_dodge.perfect_dodges": "Perfect Dodges",
+
   "entitys_dodge.configuration.title": "Entity's Dash & Dodge Config",
   "entitys_dodge.configuration.section.entitys_dodge.common.toml": "Gameplay & Balance",
   "entitys_dodge.configuration.section.entitys_dodge.common.toml.title": "Gameplay & Balance",
@@ -19,6 +27,7 @@
   "entitys_dodge.configuration.allowInWater": "Allow Water Dash & Dodge",
   "entitys_dodge.configuration.waterDodgeMultiplier": "Water Dash & Dodge Multiplier",
   "entitys_dodge.configuration.backstepWhenStill": "Backstep When Standing Still",
+  "entitys_dodge.configuration.allowWhileUsingItem": "Allow Dash While Using Item",
 
   "entitys_dodge.configuration.stamina": "Stamina",
   "entitys_dodge.configuration.stamina.title": "Stamina",
@@ -33,6 +42,7 @@
   "entitys_dodge.configuration.enableHungerPenalty": "Enable Hunger Penalty",
   "entitys_dodge.configuration.weakDodgeHungerThreshold": "Weak Dash Hunger Threshold",
   "entitys_dodge.configuration.weakDodgeMultiplier": "Weak Dash Power Multiplier",
+  "entitys_dodge.configuration.weakDodgeRegenMultiplier": "Hungry Regen Slowdown",
   "entitys_dodge.configuration.blockDodgeHungerThreshold": "Block Dash Hunger Threshold",
   "entitys_dodge.configuration.enableArmorWeight": "Enable Armor Weight",
   "entitys_dodge.configuration.armorPowerPenaltyMax": "Max Armor Speed Penalty",
@@ -49,6 +59,7 @@
   "entitys_dodge.configuration.hud.title": "Stamina HUD",
   "entitys_dodge.configuration.showStaminaHud": "Show Stamina HUD",
   "entitys_dodge.configuration.hideHudWhenFull": "Hide HUD When Full",
+  "entitys_dodge.configuration.deniedFeedbackSound": "Denied Feedback Sound",
   "entitys_dodge.configuration.hudPosition": "HUD Position",
   "entitys_dodge.configuration.textureName": "Custom Texture Name",
   "entitys_dodge.configuration.tintTexture": "Tint Single Texture",

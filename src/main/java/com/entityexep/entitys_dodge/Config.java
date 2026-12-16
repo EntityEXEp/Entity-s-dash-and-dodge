@@ -17,6 +17,7 @@ public class Config {
     public static final ModConfigSpec.BooleanValue ALLOW_IN_WATER;
     public static final ModConfigSpec.DoubleValue WATER_DODGE_MULTIPLIER;
     public static final ModConfigSpec.BooleanValue BACKSTEP_WHEN_STILL;
+    public static final ModConfigSpec.BooleanValue ALLOW_WHILE_USING_ITEM;
 
     public static final ModConfigSpec.IntValue MAX_STAMINA_CHARGES;
     public static final ModConfigSpec.DoubleValue STAMINA_REGEN_SECONDS;
@@ -27,6 +28,7 @@ public class Config {
     public static final ModConfigSpec.BooleanValue ENABLE_HUNGER_PENALTY;
     public static final ModConfigSpec.IntValue WEAK_DODGE_HUNGER_THRESHOLD;
     public static final ModConfigSpec.DoubleValue WEAK_DODGE_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue WEAK_DODGE_REGEN_MULTIPLIER;
     public static final ModConfigSpec.IntValue BLOCK_DODGE_HUNGER_THRESHOLD;
     public static final ModConfigSpec.BooleanValue ENABLE_ARMOR_WEIGHT;
     public static final ModConfigSpec.DoubleValue ARMOR_POWER_PENALTY_MAX;
@@ -40,7 +42,7 @@ public class Config {
     static {
         BUILDER.push("dodge");
         DODGE_POWER = BUILDER
-                .comment("Base horizontal speed impulse of a dodge.")
+                .comment("Base horizontal speed impulse of a dash or dodge.")
                 .defineInRange("dodgePower", 1.15, 0.2, 3.0);
         ROLL_FORWARD_MULTIPLIER = BUILDER
                 .comment("Speed multiplier when performing a forward roll.")
@@ -49,23 +51,26 @@ public class Config {
                 .comment("Tiny upward lift on ground to clear initial block friction without a high hop.")
                 .defineInRange("dodgeUpwardLift", 0.10, 0.0, 1.0);
         COOLDOWN_SECONDS = BUILDER
-                .comment("Minimum time between dodge starts, in seconds (includes dodge motion time).")
+                .comment("Minimum time between dash/dodge starts, in seconds.")
                 .defineInRange("cooldownSeconds", 1.15, 0.05, 10.0);
         ALLOW_IN_AIR = BUILDER
-                .comment("Allow dodging while airborne.")
+                .comment("Allow dashing/dodging while airborne.")
                 .define("allowInAir", true);
         AIR_DODGE_MULTIPLIER = BUILDER
                 .comment("Force multiplier when dodging mid-air (lower than 1.0 because air has less drag than ground).")
                 .defineInRange("airDodgeMultiplier", 0.45, 0.1, 2.0);
         ALLOW_IN_WATER = BUILDER
-                .comment("Allow dodging while in water.")
+                .comment("Allow dashing/dodging while in water.")
                 .define("allowInWater", true);
         WATER_DODGE_MULTIPLIER = BUILDER
                 .comment("Force multiplier when dodging in water.")
                 .defineInRange("waterDodgeMultiplier", 0.80, 0.1, 2.0);
         BACKSTEP_WHEN_STILL = BUILDER
-                .comment("Dodge backward if no movement key is pressed.")
+                .comment("Backstep if no movement key is pressed.")
                 .define("backstepWhenStill", true);
+        ALLOW_WHILE_USING_ITEM = BUILDER
+                .comment("Allow dashing/dodging while actively using an item (eating, drawing a bow, or blocking with a shield).")
+                .define("allowWhileUsingItem", false);
         BUILDER.pop();
 
         BUILDER.push("stamina");
@@ -88,22 +93,25 @@ public class Config {
 
         BUILDER.push("survival");
         ENABLE_HUNGER_PENALTY = BUILDER
-                .comment("Reduce dodge force or block dodging when food level is low.")
+                .comment("Reduce dash speed, slow stamina regen, or block dodging when food level is low.")
                 .define("enableHungerPenalty", true);
         WEAK_DODGE_HUNGER_THRESHOLD = BUILDER
-                .comment("Food points at or below which dodges become weaker (6 = 3 drumsticks).")
+                .comment("Food points at or below which dodges become weaker and regen slows down (6 = 3 drumsticks).")
                 .defineInRange("weakDodgeHungerThreshold", 6, 0, 20);
         WEAK_DODGE_MULTIPLIER = BUILDER
-                .comment("Dodge power multiplier when hungry.")
+                .comment("Dash/dodge power multiplier when hungry.")
                 .defineInRange("weakDodgeMultiplier", 0.65, 0.1, 1.0);
+        WEAK_DODGE_REGEN_MULTIPLIER = BUILDER
+                .comment("Stamina regeneration time multiplier when hungry (1.25 = 25% slower recharge).")
+                .defineInRange("weakDodgeRegenMultiplier", 1.25, 1.0, 3.0);
         BLOCK_DODGE_HUNGER_THRESHOLD = BUILDER
-                .comment("Food points at or below which dodging is completely disabled.")
+                .comment("Food points at or below which dashing/dodging is completely disabled.")
                 .defineInRange("blockDodgeHungerThreshold", 0, 0, 20);
         ENABLE_ARMOR_WEIGHT = BUILDER
-                .comment("Total armor points slightly reduce dodge speed and slow stamina recharge.")
+                .comment("Total armor points slightly reduce dash speed and slow stamina recharge.")
                 .define("enableArmorWeight", true);
         ARMOR_POWER_PENALTY_MAX = BUILDER
-                .comment("Maximum dodge speed reduction at 20+ armor points (0.20 = 20% shorter).")
+                .comment("Maximum dash speed reduction at 20+ armor points (0.20 = 20% shorter).")
                 .defineInRange("armorPowerPenaltyMax", 0.20, 0.0, 0.75);
         ARMOR_REGEN_PENALTY_MAX = BUILDER
                 .comment("Maximum stamina recharge slowdown at 20+ armor points (0.30 = 30% slower).")

@@ -3,6 +3,8 @@ package com.entityexep.entitys_dodge.client;
 import net.minecraft.util.Mth;
 
 public class ClientStaminaData {
+    private static final int DENIED_FLASH_DURATION = 6;
+
     private static boolean initialized = false;
     private static int charges = 3;
     private static int maxCharges = 3;
@@ -11,6 +13,9 @@ public class ClientStaminaData {
     private static int regenNeededTicks = 35;
     private static int delayTicks = 0;
 
+    private static int deniedFlashTicks = 0;
+    private static int prevDeniedFlashTicks = 0;
+
     // Gameplay rules synced from the server's COMMON config
     private static int cooldownTicks = 23;
     private static int blockDodgeHungerThreshold = 0;
@@ -18,6 +23,7 @@ public class ClientStaminaData {
     private static boolean allowInAir = true;
     private static boolean allowInWater = true;
     private static boolean backstepWhenStill = true;
+    private static boolean allowWhileUsingItem = false;
 
     private ClientStaminaData() {
     }
@@ -46,15 +52,41 @@ public class ClientStaminaData {
             boolean newAllowInWater,
             boolean newBackstepWhenStill
     ) {
+        updateServerRules(
+                newCooldownTicks,
+                newBlockDodgeHungerThreshold,
+                newInfiniteInCreative,
+                newAllowInAir,
+                newAllowInWater,
+                newBackstepWhenStill,
+                false
+        );
+    }
+
+    public static void updateServerRules(
+            int newCooldownTicks,
+            int newBlockDodgeHungerThreshold,
+            boolean newInfiniteInCreative,
+            boolean newAllowInAir,
+            boolean newAllowInWater,
+            boolean newBackstepWhenStill,
+            boolean newAllowWhileUsingItem
+    ) {
         cooldownTicks = Math.max(1, newCooldownTicks);
-        blockDodgeHungerThreshold = Math.clamp(newBlockDodgeHungerThreshold, 0, 20);
+        blockDodgeHungerThreshold = Math.clamp(newBlockDodgeHungerThreshold, -1, 20);
         infiniteStaminaInCreative = newInfiniteInCreative;
         allowInAir = newAllowInAir;
         allowInWater = newAllowInWater;
         backstepWhenStill = newBackstepWhenStill;
+        allowWhileUsingItem = newAllowWhileUsingItem;
     }
 
     public static void tick() {
+        prevDeniedFlashTicks = deniedFlashTicks;
+        if (deniedFlashTicks > 0) {
+            deniedFlashTicks--;
+        }
+
         if (!initialized) {
             return;
         }
@@ -87,20 +119,38 @@ public class ClientStaminaData {
         prevRegenTicks = 0;
         regenNeededTicks = 35;
         delayTicks = 0;
+        deniedFlashTicks = 0;
+        prevDeniedFlashTicks = 0;
         cooldownTicks = 23;
         blockDodgeHungerThreshold = 0;
         infiniteStaminaInCreative = false;
         allowInAir = true;
         allowInWater = true;
         backstepWhenStill = true;
+        allowWhileUsingItem = false;
+    }
+
+    public static boolean triggerDeniedFlash() {
+        boolean fresh = deniedFlashTicks == 0;
+        deniedFlashTicks = DENIED_FLASH_DURATION;
+        prevDeniedFlashTicks = DENIED_FLASH_DURATION;
+        return fresh;
+    }
+
+    public static boolean isFlashingDenied() {
+        return deniedFlashTicks > 0;
+    }
+
+    public static float getDeniedFlashAlpha(float partialTick) {
+        if (deniedFlashTicks <= 0 && prevDeniedFlashTicks <= 0) {
+            return 0.0F;
+        }
+        float smooth = Mth.lerp(partialTick, (float) prevDeniedFlashTicks, (float) deniedFlashTicks);
+        return Mth.clamp(smooth / (float) DENIED_FLASH_DURATION, 0.0F, 1.0F);
     }
 
     public static boolean isInitialized() {
         return initialized;
-    }
-
-    public static int getCharges() {
-        return charges;
     }
 
     public static int getMaxCharges() {
@@ -113,10 +163,6 @@ public class ClientStaminaData {
 
     public static boolean hasCharge() {
         return !initialized || charges > 0;
-    }
-
-    public static boolean isRegenPaused() {
-        return delayTicks > 0;
     }
 
     public static int getCooldownTicks() {
@@ -141,6 +187,10 @@ public class ClientStaminaData {
 
     public static boolean isBackstepWhenStill() {
         return backstepWhenStill;
+    }
+
+    public static boolean isAllowWhileUsingItem() {
+        return allowWhileUsingItem;
     }
 
     public static float getChargeFill(int index, float partialTick) {

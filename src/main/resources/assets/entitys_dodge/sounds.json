@@ -1,0 +1,40 @@
+{
+  "dodge_dash": {
+    "subtitle": "subtitles.entitys_dodge.dodge_dash",
+    "sounds": [
+      {
+        "name": "minecraft:entity.player.attack.sweep",
+        "type": "event"
+      }
+    ]
+  },
+  "dodge_swim": {
+    "subtitle": "subtitles.entitys_dodge.dodge_swim",
+    "sounds": [
+      {
+        "name": "minecraft:entity.generic.swim",
+        "type": "event"
+      }
+    ]
+  },
+  "perfect_dodge": {
+    "subtitle": "subtitles.entitys_dodge.perfect_dodge",
+    "sounds": [
+      {
+        "name": "minecraft:entity.experience_orb.pickup",
+        "type": "event"
+      }
+    ]
+  },
+  "dodge_denied": {
+    "subtitle": "subtitles.entitys_dodge.dodge_denied",
+    "sounds": [
+      {
+        "name": "minecraft:block.note_block.hat",
+        "type": "event",
+        "volume": 0.45,
+        "pitch": 0.75
+      }
+    ]
+  }
+}
