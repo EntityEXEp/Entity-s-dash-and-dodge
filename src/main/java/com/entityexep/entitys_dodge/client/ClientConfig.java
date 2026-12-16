@@ -21,6 +21,9 @@ public class ClientConfig {
     public static final ModConfigSpec.IntValue HUD_OFFSET_X;
     public static final ModConfigSpec.IntValue HUD_OFFSET_Y;
 
+    public static final ModConfigSpec.EnumValue<CameraMode> CAMERA_MODE;
+    public static final ModConfigSpec.BooleanValue CAMERA_FIRST_PERSON_ONLY;
+
     static {
         BUILDER.push("hud");
         SHOW_STAMINA_HUD = BUILDER
@@ -59,6 +62,15 @@ public class ClientConfig {
         HUD_OFFSET_Y = BUILDER
                 .comment("Fine vertical pixel offset for the stamina HUD.")
                 .defineInRange("hudOffsetY", 0, -300, 300);
+        BUILDER.pop();
+
+        BUILDER.push("camera");
+        CAMERA_MODE = BUILDER
+                .comment("Camera behavior during a dodge: STABLE (none), SUBTLE (gentle tilt), or FULL_ROLL (360-degree front flip on forward roll).")
+                .defineEnum("cameraMode", CameraMode.SUBTLE);
+        CAMERA_FIRST_PERSON_ONLY = BUILDER
+                .comment("Apply dodge camera motion only in first-person view.")
+                .define("cameraFirstPersonOnly", true);
         BUILDER.pop();
     }
 
@@ -117,5 +129,11 @@ public class ClientConfig {
         ArrowTheme(int rgb) {
             this.rgb = rgb;
         }
+    }
+
+    public enum CameraMode {
+        STABLE,
+        SUBTLE,
+        FULL_ROLL
     }
 }

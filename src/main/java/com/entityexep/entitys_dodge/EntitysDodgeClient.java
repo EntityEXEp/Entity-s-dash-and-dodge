@@ -4,6 +4,7 @@ import org.lwjgl.glfw.GLFW;
 import com.entityexep.entitys_dodge.client.ClientConfig;
 import com.entityexep.entitys_dodge.client.ClientDodgeHandler;
 import com.entityexep.entitys_dodge.client.ClientStaminaData;
+import com.entityexep.entitys_dodge.client.DodgeCameraHandler;
 import com.entityexep.entitys_dodge.client.HudTextureRegistry;
 import com.entityexep.entitys_dodge.client.StaminaHudOverlay;
 import com.entityexep.entitys_dodge.network.DodgeRequestPayload;
@@ -51,6 +52,7 @@ public class EntitysDodgeClient {
 
         NeoForge.EVENT_BUS.addListener(EntitysDodgeClient::onClientTickPost);
         NeoForge.EVENT_BUS.addListener(EntitysDodgeClient::onClientLoggingOut);
+        NeoForge.EVENT_BUS.addListener(DodgeCameraHandler::onComputeCameraAngles);
     }
 
     private static void registerKeyMappings(RegisterKeyMappingsEvent event) {

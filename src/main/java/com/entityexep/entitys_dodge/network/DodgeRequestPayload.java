@@ -80,12 +80,13 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
             return;
         }
 
-        int finalCost = infinite ? 0 : preEvent.getStaminaCost();
+        int finalCost = infinite ? 0 : Math.max(0, preEvent.getStaminaCost());
         if (finalCost > charges) {
             return;
         }
 
-        applyDodgeState(player, dodgeType, preEvent.getIFrameTicks(), charges, finalCost, onGround);
+        int finalIFrames = Math.max(0, preEvent.getIFrameTicks());
+        applyDodgeState(player, dodgeType, finalIFrames, charges, finalCost, onGround);
 
         double finalPower = preEvent.getPower();
         PacketDistributor.sendToPlayer(player, new DodgeConfirmPayload(
