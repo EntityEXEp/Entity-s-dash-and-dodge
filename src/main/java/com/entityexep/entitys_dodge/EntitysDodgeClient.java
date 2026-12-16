@@ -4,6 +4,7 @@ import org.lwjgl.glfw.GLFW;
 import com.entityexep.entitys_dodge.client.ClientConfig;
 import com.entityexep.entitys_dodge.client.ClientDodgeHandler;
 import com.entityexep.entitys_dodge.client.ClientStaminaData;
+import com.entityexep.entitys_dodge.client.DodgeAnimationHandler;
 import com.entityexep.entitys_dodge.client.DodgeCameraHandler;
 import com.entityexep.entitys_dodge.client.HudTextureRegistry;
 import com.entityexep.entitys_dodge.client.StaminaHudOverlay;
@@ -45,6 +46,8 @@ public class EntitysDodgeClient {
     public EntitysDodgeClient(IEventBus modEventBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+
+        DodgeAnimationHandler.init();
 
         modEventBus.addListener(EntitysDodgeClient::registerKeyMappings);
         modEventBus.addListener(EntitysDodgeClient::registerGuiLayers);

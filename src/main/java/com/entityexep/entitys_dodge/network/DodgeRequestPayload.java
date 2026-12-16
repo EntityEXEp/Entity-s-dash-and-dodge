@@ -97,6 +97,10 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
                 Config.DODGE_UPWARD_LIFT.get(),
                 onGround
         ));
+        PacketDistributor.sendToPlayersTrackingEntity(player, new DodgeAnimSyncPayload(
+                player.getId(),
+                dodgeType.ordinal()
+        ));
 
         spawnDodgeFeedback(player, dodgeType, onGround);
         NeoForge.EVENT_BUS.post(new DodgeEvent.Post(player, dodgeType, finalPower, finalCost));

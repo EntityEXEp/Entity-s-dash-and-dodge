@@ -1,0 +1,101 @@
+package com.entityexep.entitys_dodge.client;
+
+import com.entityexep.entitys_dodge.EntitysDodge;
+import com.entityexep.entitys_dodge.api.DodgeType;
+import com.zigythebird.playeranim.animation.PlayerAnimResources;
+import com.zigythebird.playeranim.animation.PlayerAnimationController;
+import com.zigythebird.playeranim.api.PlayerAnimationAccess;
+import com.zigythebird.playeranim.api.PlayerAnimationFactory;
+import com.zigythebird.playeranimcore.animation.layered.IAnimation;
+import com.zigythebird.playeranimcore.animation.layered.modifier.AbstractFadeModifier;
+import com.zigythebird.playeranimcore.api.firstPerson.FirstPersonMode;
+import com.zigythebird.playeranimcore.easing.EasingType;
+import com.zigythebird.playeranimcore.enums.PlayState;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.resources.ResourceLocation;
+
+public class DodgeAnimationHandler {
+    public static final ResourceLocation ANIMATION_LAYER_ID =
+            ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "dodge_animation");
+
+    private static final ResourceLocation ANIM_ROLL_FORWARD =
+            ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "roll_forward");
+    private static final ResourceLocation ANIM_DASH_BACK =
+            ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "dash_back");
+    private static final ResourceLocation ANIM_DASH_LEFT =
+            ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "dash_left");
+    private static final ResourceLocation ANIM_DASH_RIGHT =
+            ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "dash_right");
+
+    private static boolean initialized = false;
+
+    private DodgeAnimationHandler() {
+    }
+
+    public static void init() {
+        if (initialized) {
+            return;
+        }
+        initialized = true;
+
+        PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(
+                ANIMATION_LAYER_ID,
+                1000,
+                player -> {
+                    PlayerAnimationController controller = new PlayerAnimationController(
+                            player,
+                            (ctrl, state, animSetter) -> PlayState.STOP
+                    );
+                    controller.setFirstPersonMode(FirstPersonMode.NONE);
+                    return controller;
+                }
+        );
+    }
+
+    public static void playDodge(AbstractClientPlayer player, DodgeType dodgeType) {
+        if (player == null) {
+            return;
+        }
+
+        IAnimation layer = PlayerAnimationAccess.getPlayerAnimationLayer(player, ANIMATION_LAYER_ID);
+        if (!(layer instanceof PlayerAnimationController controller)) {
+            return;
+        }
+
+        ResourceLocation animId = getAnimationId(dodgeType);
+        if (!PlayerAnimResources.hasAnimation(animId)) {
+            return;
+        }
+
+        controller.replaceAnimationWithFade(
+                AbstractFadeModifier.standardFadeIn(2, EasingType.EASE_OUT_SINE),
+                animId,
+                true
+        );
+    }
+
+    public static void playRemoteDodge(int entityId, int dodgeTypeOrdinal) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) {
+            return;
+        }
+        if (mc.player != null && entityId == mc.player.getId()) {
+            return;
+        }
+        if (mc.level.getEntity(entityId) instanceof AbstractClientPlayer remotePlayer) {
+            DodgeType[] values = DodgeType.values();
+            int idx = Math.clamp(dodgeTypeOrdinal, 0, values.length - 1);
+            playDodge(remotePlayer, values[idx]);
+        }
+    }
+
+    private static ResourceLocation getAnimationId(DodgeType dodgeType) {
+        return switch (dodgeType) {
+            case ROLL_FORWARD -> ANIM_ROLL_FORWARD;
+            case DASH_BACK -> ANIM_DASH_BACK;
+            case DASH_LEFT -> ANIM_DASH_LEFT;
+            case DASH_RIGHT -> ANIM_DASH_RIGHT;
+        };
+    }
+}

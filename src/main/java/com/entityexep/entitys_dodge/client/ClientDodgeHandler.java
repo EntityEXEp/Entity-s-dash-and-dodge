@@ -39,6 +39,7 @@ public class ClientDodgeHandler {
         }
 
         DodgeCameraHandler.startDodge(dodgeType);
+        DodgeAnimationHandler.playDodge(player, dodgeType);
     }
 
     public static void onClientTickPost() {
