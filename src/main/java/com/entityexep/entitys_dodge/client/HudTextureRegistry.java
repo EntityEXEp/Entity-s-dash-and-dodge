@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
@@ -15,11 +16,26 @@ public class HudTextureRegistry {
     private static final String GUI_PREFIX = "textures/gui/";
     private static final Map<String, TextureEntry> TEXTURES = new TreeMap<>();
 
+    private static boolean vertCached = false;
+    private static String cachedVertRaw = null;
+    private static ResolvedIcon cachedVertIcon = null;
+
+    private static boolean horizCached = false;
+    private static String cachedHorizRaw = null;
+    private static ResolvedIcon cachedHorizIcon = null;
+
     private HudTextureRegistry() {
     }
 
-    public static void reload(ResourceManager resourceManager) {
+    public static synchronized void reload(ResourceManager resourceManager) {
         TEXTURES.clear();
+        vertCached = false;
+        cachedVertRaw = null;
+        cachedVertIcon = null;
+        horizCached = false;
+        cachedHorizRaw = null;
+        cachedHorizIcon = null;
+
         Map<ResourceLocation, Resource> found = resourceManager.listResources(
                 "textures/gui",
                 id -> id.getNamespace().equals(EntitysDodge.MODID) && id.getPath().endsWith(".png")
@@ -41,7 +57,30 @@ public class HudTextureRegistry {
         }
     }
 
-    public static ResolvedIcon resolve(String requestedName, boolean vertical) {
+    public static synchronized ResolvedIcon resolve(String requestedName, boolean vertical) {
+        String rawKey = requestedName == null ? "" : requestedName;
+        if (vertical) {
+            if (vertCached && Objects.equals(rawKey, cachedVertRaw)) {
+                return cachedVertIcon;
+            }
+            ResolvedIcon resolved = computeResolved(rawKey, true);
+            cachedVertRaw = rawKey;
+            cachedVertIcon = resolved;
+            vertCached = true;
+            return resolved;
+        }
+
+        if (horizCached && Objects.equals(rawKey, cachedHorizRaw)) {
+            return cachedHorizIcon;
+        }
+        ResolvedIcon resolved = computeResolved(rawKey, false);
+        cachedHorizRaw = rawKey;
+        cachedHorizIcon = resolved;
+        horizCached = true;
+        return resolved;
+    }
+
+    private static ResolvedIcon computeResolved(String requestedName, boolean vertical) {
         if (TEXTURES.isEmpty()) {
             return null;
         }
