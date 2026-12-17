@@ -33,6 +33,7 @@ public class EntitysDodge {
         modEventBus.addListener(DodgeEvents::onConfigLoading);
         modEventBus.addListener(DodgeEvents::onConfigReloading);
 
+        NeoForge.EVENT_BUS.addListener(DodgeCommand::register);
         NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerLoggedOut);
         NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerRespawn);

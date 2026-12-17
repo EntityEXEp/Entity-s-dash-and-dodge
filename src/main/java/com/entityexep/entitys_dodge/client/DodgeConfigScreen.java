@@ -334,31 +334,26 @@ public class DodgeConfigScreen extends Screen {
     }
 
     private void saveGameplayConfigs() {
-        boolean worldContext = hasWorldOverrideContext();
-        if (worldContext) {
-            ServerWorldConfig.OVERRIDE_COMMON_CONFIG.set(this.pendingWorldOverride);
-            if (this.pendingWorldOverride) {
-                for (GameplaySection section : GAMEPLAY_SECTIONS) {
-                    for (GameplayField field : section.fields()) {
-                        applyConfigValue(field.worldValue(), this.pendingWorldValues.get(field.worldValue()));
-                    }
-                }
-            } else {
-                saveCommonFields();
-            }
-            ServerWorldConfig.SPEC.save();
+        if (!hasWorldOverrideContext()) {
+            saveCommonFields();
+            return;
+        }
 
-            MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-            if (server != null && !server.isStopped()) {
-                server.execute(() -> {
-                    for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                        DodgeEvents.syncServerConfig(player);
-                        DodgeEvents.syncStamina(player);
-                    }
-                });
-            }
+        ServerWorldConfig.OVERRIDE_COMMON_CONFIG.set(this.pendingWorldOverride);
+        if (this.pendingWorldOverride) {
+            saveWorldFields();
         } else {
             saveCommonFields();
+        }
+        ServerWorldConfig.SPEC.save();
+        syncOnlinePlayers();
+    }
+
+    private void saveWorldFields() {
+        for (GameplaySection section : GAMEPLAY_SECTIONS) {
+            for (GameplayField field : section.fields()) {
+                applyConfigValue(field.worldValue(), this.pendingWorldValues.get(field.worldValue()));
+            }
         }
     }
 
@@ -369,6 +364,19 @@ public class DodgeConfigScreen extends Screen {
             }
         }
         Config.SPEC.save();
+    }
+
+    private void syncOnlinePlayers() {
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null || server.isStopped()) {
+            return;
+        }
+        server.execute(() -> {
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                DodgeEvents.syncServerConfig(player);
+                DodgeEvents.syncStamina(player);
+            }
+        });
     }
 
     private void rebuildEntries(boolean preserveScroll) {
@@ -463,6 +471,7 @@ public class DodgeConfigScreen extends Screen {
         addBooleanOption("hideHudWhenFull", ClientConfig.HIDE_HUD_WHEN_FULL, this.pendingClientValues, true);
         addBooleanOption("showCooldownIndicator", ClientConfig.SHOW_COOLDOWN_INDICATOR, this.pendingClientValues, true);
         addBooleanOption("showPerfectDodgeFlash", ClientConfig.SHOW_PERFECT_DODGE_FLASH, this.pendingClientValues, true);
+        addBooleanOption("showEmptyStaminaFlash", ClientConfig.SHOW_EMPTY_STAMINA_FLASH, this.pendingClientValues, true);
         addEnumOption("hudPosition", ClientConfig.HUD_POSITION, ClientConfig.HudPosition.values());
         addTextOption("textureName", ClientConfig.TEXTURE_NAME, 64, false);
         addBooleanOption("tintTexture", ClientConfig.TINT_TEXTURE, this.pendingClientValues, true);
@@ -485,6 +494,7 @@ public class DodgeConfigScreen extends Screen {
         ));
         addBooleanOption("enableDoubleTapDodge", ClientConfig.ENABLE_DOUBLE_TAP_DODGE, this.pendingClientValues, true);
         addIntOption("doubleTapWindowTicks", ClientConfig.DOUBLE_TAP_WINDOW_TICKS, this.pendingClientValues, true);
+        addIntOption("inputBufferTicks", ClientConfig.INPUT_BUFFER_TICKS, this.pendingClientValues, true);
     }
 
     private void addBooleanOption(
@@ -647,19 +657,7 @@ public class DodgeConfigScreen extends Screen {
         EditBox box = new EditBox(this.font, 0, 0, CONTROL_WIDTH, 20, label);
         box.setMaxLength(maxLength);
         box.setValue(current);
-        box.setResponder(text -> {
-            if (hexValidation) {
-                boolean valid = ClientConfig.isValidHex(text);
-                box.setTextColor(valid ? 0xE0E0E0 : 0xFF5555);
-                this.hasInvalidHex = !valid;
-                updateDoneButtonState();
-                if (valid) {
-                    this.pendingClientValues.put(configValue, text);
-                }
-            } else {
-                this.pendingClientValues.put(configValue, text.trim());
-            }
-        });
+        box.setResponder(text -> handleTextChange(configValue, box, text, hexValidation));
 
         this.list.addItem(new OptionEntry(
                 new OptionDescriptor(
@@ -669,21 +667,47 @@ public class DodgeConfigScreen extends Screen {
                         configValue,
                         def,
                         true,
-                        () -> {
-                            Object raw = this.pendingClientValues.get(configValue);
-                            String val = raw instanceof String s ? s : def;
-                            if (!box.getValue().equals(val)) {
-                                box.setValue(val);
-                            }
-                            if (hexValidation) {
-                                box.setTextColor(0xE0E0E0);
-                                this.hasInvalidHex = false;
-                                updateDoneButtonState();
-                            }
-                        }
+                        () -> resetTextBox(configValue, box, def, hexValidation)
                 ),
                 () -> this.pendingClientValues.get(configValue)
         ));
+    }
+
+    private void handleTextChange(
+            ModConfigSpec.ConfigValue<String> configValue,
+            EditBox box,
+            String text,
+            boolean hexValidation
+    ) {
+        if (!hexValidation) {
+            this.pendingClientValues.put(configValue, text.trim());
+            return;
+        }
+        boolean valid = ClientConfig.isValidHex(text);
+        box.setTextColor(valid ? 0xE0E0E0 : 0xFF5555);
+        this.hasInvalidHex = !valid;
+        updateDoneButtonState();
+        if (valid) {
+            this.pendingClientValues.put(configValue, text);
+        }
+    }
+
+    private void resetTextBox(
+            ModConfigSpec.ConfigValue<String> configValue,
+            EditBox box,
+            String def,
+            boolean hexValidation
+    ) {
+        Object raw = this.pendingClientValues.get(configValue);
+        String val = raw instanceof String s ? s : def;
+        if (!box.getValue().equals(val)) {
+            box.setValue(val);
+        }
+        if (hexValidation) {
+            box.setTextColor(0xE0E0E0);
+            this.hasInvalidHex = false;
+            updateDoneButtonState();
+        }
     }
 
     private Component buildTooltip(String key, ModConfigSpec.ConfigValue<?> configValue, String defaultText) {
@@ -784,11 +808,21 @@ public class DodgeConfigScreen extends Screen {
         }
         if (configValue instanceof ModConfigSpec.BooleanValue bv && value instanceof Boolean b) {
             bv.set(b);
-        } else if (configValue instanceof ModConfigSpec.IntValue iv && value instanceof Number n) {
+            return;
+        }
+        if (configValue instanceof ModConfigSpec.IntValue iv && value instanceof Number n) {
             iv.set(n.intValue());
-        } else if (configValue instanceof ModConfigSpec.DoubleValue dv && value instanceof Number n) {
+            return;
+        }
+        if (configValue instanceof ModConfigSpec.DoubleValue dv && value instanceof Number n) {
             dv.set(n.doubleValue());
-        } else if (configValue == ClientConfig.HUD_POSITION && value instanceof ClientConfig.HudPosition pos) {
+            return;
+        }
+        applyClientSpecialValue(configValue, value);
+    }
+
+    private static void applyClientSpecialValue(ModConfigSpec.ConfigValue<?> configValue, Object value) {
+        if (configValue == ClientConfig.HUD_POSITION && value instanceof ClientConfig.HudPosition pos) {
             ClientConfig.HUD_POSITION.set(pos);
         } else if (configValue == ClientConfig.ARROW_THEME && value instanceof ClientConfig.ArrowTheme theme) {
             ClientConfig.ARROW_THEME.set(theme);
@@ -807,6 +841,7 @@ public class DodgeConfigScreen extends Screen {
                 ClientConfig.HIDE_HUD_WHEN_FULL,
                 ClientConfig.SHOW_COOLDOWN_INDICATOR,
                 ClientConfig.SHOW_PERFECT_DODGE_FLASH,
+                ClientConfig.SHOW_EMPTY_STAMINA_FLASH,
                 ClientConfig.HUD_POSITION,
                 ClientConfig.TEXTURE_NAME,
                 ClientConfig.TINT_TEXTURE,
@@ -820,7 +855,8 @@ public class DodgeConfigScreen extends Screen {
                 ClientConfig.CAMERA_MODE,
                 ClientConfig.CAMERA_FIRST_PERSON_ONLY,
                 ClientConfig.ENABLE_DOUBLE_TAP_DODGE,
-                ClientConfig.DOUBLE_TAP_WINDOW_TICKS
+                ClientConfig.DOUBLE_TAP_WINDOW_TICKS,
+                ClientConfig.INPUT_BUFFER_TICKS
         );
     }
 
@@ -836,6 +872,8 @@ public class DodgeConfigScreen extends Screen {
                         GameplayField.dbl("airDodgeFallDampening", Config.AIR_DODGE_FALL_DAMPENING, ServerWorldConfig.AIR_DODGE_FALL_DAMPENING, Config.Snapshot::airDodgeFallDampening, 0.05),
                         GameplayField.bool("allowInWater", Config.ALLOW_IN_WATER, ServerWorldConfig.ALLOW_IN_WATER, Config.Snapshot::allowInWater),
                         GameplayField.dbl("waterDodgeMultiplier", Config.WATER_DODGE_MULTIPLIER, ServerWorldConfig.WATER_DODGE_MULTIPLIER, Config.Snapshot::waterDodgeMultiplier, 0.05),
+                        GameplayField.time("swimLeapPoseSeconds", Config.SWIM_LEAP_POSE_SECONDS, ServerWorldConfig.SWIM_LEAP_POSE_SECONDS, Config.Snapshot::swimLeapPoseSeconds),
+                        GameplayField.dbl("swimLeapGravityScale", Config.SWIM_LEAP_GRAVITY_SCALE, ServerWorldConfig.SWIM_LEAP_GRAVITY_SCALE, Config.Snapshot::swimLeapGravityScale, 0.02),
                         GameplayField.bool("backstepWhenStill", Config.BACKSTEP_WHEN_STILL, ServerWorldConfig.BACKSTEP_WHEN_STILL, Config.Snapshot::backstepWhenStill),
                         GameplayField.bool("allowWhileUsingItem", Config.ALLOW_WHILE_USING_ITEM, ServerWorldConfig.ALLOW_WHILE_USING_ITEM, Config.Snapshot::allowWhileUsingItem),
                         GameplayField.bool("stopUsingItemOnDodge", Config.STOP_USING_ITEM_ON_DODGE, ServerWorldConfig.STOP_USING_ITEM_ON_DODGE, Config.Snapshot::stopUsingItemOnDodge),
@@ -846,6 +884,7 @@ public class DodgeConfigScreen extends Screen {
                         GameplayField.integer("maxStaminaCharges", Config.MAX_STAMINA_CHARGES, ServerWorldConfig.MAX_STAMINA_CHARGES, Config.Snapshot::maxStaminaCharges),
                         GameplayField.time("staminaRegenSeconds", Config.STAMINA_REGEN_SECONDS, ServerWorldConfig.STAMINA_REGEN_SECONDS, Config.Snapshot::staminaRegenSeconds),
                         GameplayField.time("staminaRegenDelaySeconds", Config.STAMINA_REGEN_DELAY_SECONDS, ServerWorldConfig.STAMINA_REGEN_DELAY_SECONDS, Config.Snapshot::staminaRegenDelaySeconds),
+                        GameplayField.time("depletedRegenDelaySeconds", Config.DEPLETED_REGEN_DELAY_SECONDS, ServerWorldConfig.DEPLETED_REGEN_DELAY_SECONDS, Config.Snapshot::depletedRegenDelaySeconds),
                         GameplayField.bool("resetRegenOnDodge", Config.RESET_REGEN_ON_DODGE, ServerWorldConfig.RESET_REGEN_ON_DODGE, Config.Snapshot::resetRegenOnDodge),
                         GameplayField.bool("infiniteStaminaInCreative", Config.INFINITE_STAMINA_IN_CREATIVE, ServerWorldConfig.INFINITE_STAMINA_IN_CREATIVE, Config.Snapshot::infiniteStaminaInCreative)
                 )),
@@ -941,6 +980,9 @@ public class DodgeConfigScreen extends Screen {
             boolean editable,
             Runnable onResetUi
     ) {
+    }
+
+    private record RowBounds(int left, int top, int width, int height) {
     }
 
     @FunctionalInterface
@@ -1075,39 +1117,64 @@ public class DodgeConfigScreen extends Screen {
                 boolean hovering,
                 float partialTick
         ) {
+            RowBounds bounds = new RowBounds(left, top, width, height);
             int labelWidth = width - (CONTROL_WIDTH + RESET_WIDTH + 10);
-            int labelColor = this.editable ? 0xFFFFFF : 0x909090;
-            int textY = top + (height - 8) / 2;
+            renderLabel(graphics, bounds, labelWidth);
 
-            if (DodgeConfigScreen.this.font.width(this.label) <= labelWidth) {
-                graphics.drawString(DodgeConfigScreen.this.font, this.label, left + 2, textY, labelColor);
-            } else {
-                AbstractWidget.renderScrollingString(
-                        graphics,
-                        DodgeConfigScreen.this.font,
-                        this.label,
-                        left + 2,
-                        top + 2,
-                        left + labelWidth,
-                        top + height - 2,
-                        labelColor
-                );
-            }
-
-            if (DodgeConfigScreen.this.list.isMouseOver(mouseX, mouseY)
-                    && mouseX >= left && mouseX <= left + labelWidth
-                    && mouseY >= top && mouseY <= top + height) {
+            if (isLabelHovered(bounds, labelWidth, mouseX, mouseY)) {
                 DodgeConfigScreen.this.setTooltipForNextRenderPass(this.tooltip);
             }
 
-            int controlX = left + width - (CONTROL_WIDTH + RESET_WIDTH + 4);
-            int widgetY = top + (height - 20) / 2;
+            renderControls(graphics, bounds, mouseX, mouseY, partialTick);
+        }
+
+        private void renderLabel(GuiGraphics graphics, RowBounds bounds, int labelWidth) {
+            int labelColor = this.editable ? 0xFFFFFF : 0x909090;
+            if (DodgeConfigScreen.this.font.width(this.label) <= labelWidth) {
+                graphics.drawString(
+                        DodgeConfigScreen.this.font,
+                        this.label,
+                        bounds.left() + 2,
+                        bounds.top() + (bounds.height() - 8) / 2,
+                        labelColor
+                );
+                return;
+            }
+            AbstractWidget.renderScrollingString(
+                    graphics,
+                    DodgeConfigScreen.this.font,
+                    this.label,
+                    bounds.left() + 2,
+                    bounds.top() + 2,
+                    bounds.left() + labelWidth,
+                    bounds.top() + bounds.height() - 2,
+                    labelColor
+            );
+        }
+
+        private boolean isLabelHovered(RowBounds bounds, int labelWidth, int mouseX, int mouseY) {
+            return DodgeConfigScreen.this.list.isMouseOver(mouseX, mouseY)
+                    && mouseX >= bounds.left()
+                    && mouseX <= bounds.left() + labelWidth
+                    && mouseY >= bounds.top()
+                    && mouseY <= bounds.top() + bounds.height();
+        }
+
+        private void renderControls(
+                GuiGraphics graphics,
+                RowBounds bounds,
+                int mouseX,
+                int mouseY,
+                float partialTick
+        ) {
+            int controlX = bounds.left() + bounds.width() - (CONTROL_WIDTH + RESET_WIDTH + 4);
+            int widgetY = bounds.top() + (bounds.height() - 20) / 2;
             this.control.setX(controlX);
             this.control.setY(widgetY);
             this.control.setWidth(CONTROL_WIDTH);
             this.control.render(graphics, mouseX, mouseY, partialTick);
 
-            this.resetButton.setX(left + width - RESET_WIDTH);
+            this.resetButton.setX(bounds.left() + bounds.width() - RESET_WIDTH);
             this.resetButton.setY(widgetY);
             this.resetButton.active = this.editable
                     && !Objects.equals(this.currentSupplier.get(), this.configValue.getDefault());
@@ -1161,7 +1228,7 @@ public class DodgeConfigScreen extends Screen {
         @Override
         protected void applyValue() {
             int val = Math.clamp(
-                    (int) Math.round(this.min + this.value * (this.max - this.min)),
+                    Math.round(this.min + this.value * (this.max - this.min)),
                     this.min,
                     this.max
             );
@@ -1256,7 +1323,7 @@ public class DodgeConfigScreen extends Screen {
                 int minTicks = Config.secondsToTicks(this.minSeconds);
                 int maxTicks = Config.secondsToTicks(this.maxSeconds);
                 int ticks = Math.clamp(
-                        (int) Math.round(minTicks + this.value * (maxTicks - minTicks)),
+                        Math.round(minTicks + this.value * (maxTicks - minTicks)),
                         minTicks,
                         maxTicks
                 );

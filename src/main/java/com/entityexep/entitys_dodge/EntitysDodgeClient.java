@@ -14,6 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -24,6 +25,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
@@ -61,6 +63,8 @@ public class EntitysDodgeClient {
         NeoForge.EVENT_BUS.addListener(EntitysDodgeClient::onClientClone);
         NeoForge.EVENT_BUS.addListener(EntitysDodgeClient::onClientLoggingOut);
         NeoForge.EVENT_BUS.addListener(DodgeCameraHandler::onComputeCameraAngles);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, ClientDodgeHandler::onRenderPlayerPre);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ClientDodgeHandler::onRenderPlayerPost);
     }
 
     private static void onClientSetup(FMLClientSetupEvent event) {
@@ -97,12 +101,13 @@ public class EntitysDodgeClient {
             return;
         }
 
+        boolean inGameplay = mc.screen == null && !mc.isPaused();
         if (!mc.isPaused()) {
             ClientStaminaData.tick();
-            ClientDodgeHandler.onClientTickPost();
+            ClientDodgeHandler.onClientTickPost(player, inGameplay);
         }
 
-        if (mc.screen != null || mc.isPaused()) {
+        if (!inGameplay) {
             while (DODGE_KEY.get().consumeClick()) {
                 // Drain queued key presses while paused or inside a GUI screen
             }
@@ -113,13 +118,13 @@ public class EntitysDodgeClient {
         inputTickCounter++;
 
         boolean triggered = false;
+        boolean attempted = false;
         while (DODGE_KEY.get().consumeClick()) {
-            if (!triggered) {
+            if (!attempted) {
                 int forward = Math.round(Math.signum(player.input.forwardImpulse));
                 int strafe = Math.round(Math.signum(player.input.leftImpulse));
-                if (ClientDodgeHandler.tryInitiateDodge(player, forward, strafe)) {
-                    triggered = true;
-                }
+                triggered = ClientDodgeHandler.requestOrBufferDodge(player, forward, strafe);
+                attempted = true;
             }
         }
 
@@ -142,8 +147,8 @@ public class EntitysDodgeClient {
         for (int i = 0; i < keys.length; i++) {
             boolean down = keys[i].isDown();
             if (down && !WAS_MOVEMENT_DOWN[i]) {
-                if (inputTickCounter - LAST_TAP_TICK[i] <= windowTicks
-                        && ClientDodgeHandler.tryInitiateDodge(player, TAP_FORWARD[i], TAP_STRAFE[i])) {
+                if (inputTickCounter - LAST_TAP_TICK[i] <= windowTicks) {
+                    ClientDodgeHandler.requestOrBufferDodge(player, TAP_FORWARD[i], TAP_STRAFE[i]);
                     LAST_TAP_TICK[i] = -100;
                     WAS_MOVEMENT_DOWN[i] = true;
                     break;

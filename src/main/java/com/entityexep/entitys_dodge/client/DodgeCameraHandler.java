@@ -71,33 +71,43 @@ public final class DodgeCameraHandler {
         }
 
         Minecraft mc = Minecraft.getInstance();
+        if (!shouldApplyCamera(mc)) {
+            return;
+        }
+
+        float progress = resolveProgress(mc, event.getPartialTick());
+        applyCameraMotion(event, mode, progress);
+    }
+
+    private static boolean shouldApplyCamera(Minecraft mc) {
         if (mc.player == null) {
-            return;
+            return false;
         }
-
         boolean firstPerson = mc.options.getCameraType().isFirstPerson();
-        if (ClientConfig.CAMERA_FIRST_PERSON_ONLY.getAsBoolean() && !firstPerson) {
-            return;
-        }
+        return !ClientConfig.CAMERA_FIRST_PERSON_ONLY.getAsBoolean() || firstPerson;
+    }
 
-        float progress;
+    private static float resolveProgress(Minecraft mc, double partialTick) {
         if (mc.isPaused()) {
-            progress = lastProgress;
-        } else {
-            float partialTick = (float) event.getPartialTick();
-            progress = Mth.clamp((elapsedTicks + partialTick) / durationTicks, 0.0F, 1.0F);
-            lastProgress = progress;
+            return lastProgress;
         }
+        float progress = Mth.clamp((elapsedTicks + (float) partialTick) / durationTicks, 0.0F, 1.0F);
+        lastProgress = progress;
+        return progress;
+    }
 
+    private static void applyCameraMotion(
+            ViewportEvent.ComputeCameraAngles event,
+            ClientConfig.CameraMode mode,
+            float progress
+    ) {
         if (mode == ClientConfig.CameraMode.FULL_ROLL && activeType.isForwardRoll()) {
             if (activeSwimming) {
-                float rollProgress = easeFrontRoll(progress);
-                event.setRoll(event.getRoll() + 360.0F * rollProgress);
+                event.setRoll(event.getRoll() + 360.0F * easeFrontRoll(progress));
                 return;
             }
             if (!activeInWater) {
-                float flipProgress = easeFrontRoll(progress);
-                event.setPitch(event.getPitch() + 360.0F * flipProgress);
+                event.setPitch(event.getPitch() + 360.0F * easeFrontRoll(progress));
                 return;
             }
         }

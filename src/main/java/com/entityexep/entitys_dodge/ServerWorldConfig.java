@@ -21,6 +21,8 @@ public final class ServerWorldConfig {
     public static final ModConfigSpec.DoubleValue AIR_DODGE_FALL_DAMPENING;
     public static final ModConfigSpec.BooleanValue ALLOW_IN_WATER;
     public static final ModConfigSpec.DoubleValue WATER_DODGE_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue SWIM_LEAP_POSE_SECONDS;
+    public static final ModConfigSpec.DoubleValue SWIM_LEAP_GRAVITY_SCALE;
     public static final ModConfigSpec.BooleanValue BACKSTEP_WHEN_STILL;
     public static final ModConfigSpec.BooleanValue ALLOW_WHILE_USING_ITEM;
     public static final ModConfigSpec.BooleanValue STOP_USING_ITEM_ON_DODGE;
@@ -30,6 +32,7 @@ public final class ServerWorldConfig {
     public static final ModConfigSpec.IntValue MAX_STAMINA_CHARGES;
     public static final ModConfigSpec.DoubleValue STAMINA_REGEN_SECONDS;
     public static final ModConfigSpec.DoubleValue STAMINA_REGEN_DELAY_SECONDS;
+    public static final ModConfigSpec.DoubleValue DEPLETED_REGEN_DELAY_SECONDS;
     public static final ModConfigSpec.BooleanValue RESET_REGEN_ON_DODGE;
     public static final ModConfigSpec.BooleanValue INFINITE_STAMINA_IN_CREATIVE;
 
@@ -95,6 +98,14 @@ public final class ServerWorldConfig {
                 .comment("Force multiplier when dodging in water.")
                 .translation(KEY_PREFIX + "waterDodgeMultiplier")
                 .defineInRange("waterDodgeMultiplier", Config.WATER_DODGE_MULTIPLIER.getDefault(), 0.1, 2.0);
+        SWIM_LEAP_POSE_SECONDS = BUILDER
+                .comment("Maximum time to keep dolphin-leap swimming posture while airborne after exiting water via a swim-dash (0 disables).")
+                .translation(KEY_PREFIX + "swimLeapPoseSeconds")
+                .defineInRange("swimLeapPoseSeconds", Config.SWIM_LEAP_POSE_SECONDS.getDefault(), 0.0, 3.0);
+        SWIM_LEAP_GRAVITY_SCALE = BUILDER
+                .comment("Gravity multiplier while airborne in a dolphin leap out of water (lower = smoother, floatier arc; 1.0 = vanilla gravity).")
+                .translation(KEY_PREFIX + "swimLeapGravityScale")
+                .defineInRange("swimLeapGravityScale", Config.SWIM_LEAP_GRAVITY_SCALE.getDefault(), 0.2, 1.0);
         BACKSTEP_WHEN_STILL = BUILDER
                 .comment("Dodge backward if no movement key is pressed.")
                 .translation(KEY_PREFIX + "backstepWhenStill")
@@ -130,6 +141,10 @@ public final class ServerWorldConfig {
                 .comment("Brief pause in seconds after dodging before stamina resumes recharging.")
                 .translation(KEY_PREFIX + "staminaRegenDelaySeconds")
                 .defineInRange("staminaRegenDelaySeconds", Config.STAMINA_REGEN_DELAY_SECONDS.getDefault(), 0.0, 5.0);
+        DEPLETED_REGEN_DELAY_SECONDS = BUILDER
+                .comment("Longer pause in seconds before stamina starts recharging after spending the very last charge (0 charges left).")
+                .translation(KEY_PREFIX + "depletedRegenDelaySeconds")
+                .defineInRange("depletedRegenDelaySeconds", Config.DEPLETED_REGEN_DELAY_SECONDS.getDefault(), 0.0, 10.0);
         RESET_REGEN_ON_DODGE = BUILDER
                 .comment("If true, dodging resets current partial arrow recharge progress back to 0.")
                 .translation(KEY_PREFIX + "resetRegenOnDodge")
@@ -231,6 +246,8 @@ public final class ServerWorldConfig {
                 getOrDefault(AIR_DODGE_FALL_DAMPENING),
                 getOrDefault(ALLOW_IN_WATER),
                 getOrDefault(WATER_DODGE_MULTIPLIER),
+                getOrDefault(SWIM_LEAP_POSE_SECONDS),
+                getOrDefault(SWIM_LEAP_GRAVITY_SCALE),
                 getOrDefault(BACKSTEP_WHEN_STILL),
                 getOrDefault(ALLOW_WHILE_USING_ITEM),
                 getOrDefault(STOP_USING_ITEM_ON_DODGE),
@@ -239,6 +256,7 @@ public final class ServerWorldConfig {
                 getOrDefault(MAX_STAMINA_CHARGES),
                 getOrDefault(STAMINA_REGEN_SECONDS),
                 getOrDefault(STAMINA_REGEN_DELAY_SECONDS),
+                getOrDefault(DEPLETED_REGEN_DELAY_SECONDS),
                 getOrDefault(RESET_REGEN_ON_DODGE),
                 getOrDefault(INFINITE_STAMINA_IN_CREATIVE),
                 getOrDefault(ENABLE_HUNGER_PENALTY),
@@ -270,6 +288,8 @@ public final class ServerWorldConfig {
         AIR_DODGE_FALL_DAMPENING.set(common.airDodgeFallDampening());
         ALLOW_IN_WATER.set(common.allowInWater());
         WATER_DODGE_MULTIPLIER.set(common.waterDodgeMultiplier());
+        SWIM_LEAP_POSE_SECONDS.set(common.swimLeapPoseSeconds());
+        SWIM_LEAP_GRAVITY_SCALE.set(common.swimLeapGravityScale());
         BACKSTEP_WHEN_STILL.set(common.backstepWhenStill());
         ALLOW_WHILE_USING_ITEM.set(common.allowWhileUsingItem());
         STOP_USING_ITEM_ON_DODGE.set(common.stopUsingItemOnDodge());
@@ -278,6 +298,7 @@ public final class ServerWorldConfig {
         MAX_STAMINA_CHARGES.set(common.maxStaminaCharges());
         STAMINA_REGEN_SECONDS.set(common.staminaRegenSeconds());
         STAMINA_REGEN_DELAY_SECONDS.set(common.staminaRegenDelaySeconds());
+        DEPLETED_REGEN_DELAY_SECONDS.set(common.depletedRegenDelaySeconds());
         RESET_REGEN_ON_DODGE.set(common.resetRegenOnDodge());
         INFINITE_STAMINA_IN_CREATIVE.set(common.infiniteStaminaInCreative());
         ENABLE_HUNGER_PENALTY.set(common.enableHungerPenalty());

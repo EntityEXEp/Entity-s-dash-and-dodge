@@ -15,6 +15,7 @@ public final class ClientConfig {
     public static final ModConfigSpec.BooleanValue HIDE_HUD_WHEN_FULL;
     public static final ModConfigSpec.BooleanValue SHOW_COOLDOWN_INDICATOR;
     public static final ModConfigSpec.BooleanValue SHOW_PERFECT_DODGE_FLASH;
+    public static final ModConfigSpec.BooleanValue SHOW_EMPTY_STAMINA_FLASH;
     public static final ModConfigSpec.EnumValue<HudPosition> HUD_POSITION;
     public static final ModConfigSpec.ConfigValue<String> TEXTURE_NAME;
     public static final ModConfigSpec.BooleanValue TINT_TEXTURE;
@@ -31,6 +32,7 @@ public final class ClientConfig {
 
     public static final ModConfigSpec.BooleanValue ENABLE_DOUBLE_TAP_DODGE;
     public static final ModConfigSpec.IntValue DOUBLE_TAP_WINDOW_TICKS;
+    public static final ModConfigSpec.IntValue INPUT_BUFFER_TICKS;
 
     public static final ModConfigSpec.BooleanValue SHOW_TIME_IN_TICKS;
 
@@ -52,6 +54,10 @@ public final class ClientConfig {
                 .comment("Briefly flash the stamina HUD on a Perfect Dodge.")
                 .translation(KEY_PREFIX + "showPerfectDodgeFlash")
                 .define("showPerfectDodgeFlash", true);
+        SHOW_EMPTY_STAMINA_FLASH = BUILDER
+                .comment("Briefly flash the stamina HUD red when stamina runs out or when attempting to dodge without charges.")
+                .translation(KEY_PREFIX + "showEmptyStaminaFlash")
+                .define("showEmptyStaminaFlash", true);
         HUD_POSITION = BUILDER
                 .comment("HUD placement: vertical beside the hotbar, or horizontal above food/health/below crosshair.")
                 .translation(KEY_PREFIX + "hudPosition")
@@ -114,6 +120,10 @@ public final class ClientConfig {
                 .comment("Maximum interval in ticks between two key presses for double-tap dodging (1 s = 20 ticks).")
                 .translation(KEY_PREFIX + "doubleTapWindowTicks")
                 .defineInRange("doubleTapWindowTicks", 6, 2, 15);
+        INPUT_BUFFER_TICKS = BUILDER
+                .comment("How many ticks before cooldown ends a dodge press is remembered and executed immediately when ready (0 disables).")
+                .translation(KEY_PREFIX + "inputBufferTicks")
+                .defineInRange("inputBufferTicks", 3, 0, 6);
         BUILDER.pop();
 
         BUILDER.push("ui");

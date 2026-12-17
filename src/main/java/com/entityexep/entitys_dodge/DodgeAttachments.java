@@ -28,6 +28,18 @@ public final class DodgeAttachments {
             () -> AttachmentType.builder(() -> 0).build()
     );
 
+    // Remaining ticks to hold Pose.SWIMMING after a swim-dash (e.g. dolphin-leap out of water)
+    public static final Supplier<AttachmentType<Integer>> SWIM_POSE_TICKS = ATTACHMENT_TYPES.register(
+            "swim_pose_ticks",
+            () -> AttachmentType.builder(() -> 0).build()
+    );
+
+    // True once a swim-dash leaves water into air, so splash-down resumes swimming smoothly
+    public static final Supplier<AttachmentType<Boolean>> SWIM_LEAP_AIRBORNE = ATTACHMENT_TYPES.register(
+            "swim_leap_airborne",
+            () -> AttachmentType.builder(() -> false).build()
+    );
+
     // Minimum delay between consecutive dodges in ticks
     public static final Supplier<AttachmentType<Integer>> COOLDOWN_TICKS = ATTACHMENT_TYPES.register(
             "cooldown_ticks",

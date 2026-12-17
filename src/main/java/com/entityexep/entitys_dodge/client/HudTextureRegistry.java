@@ -16,6 +16,11 @@ import net.minecraft.server.packs.resources.ResourceManager;
 
 public final class HudTextureRegistry {
     private static final String GUI_PREFIX = "textures/gui/";
+    private static final String SUFFIX_UP = "_up";
+    private static final String SUFFIX_RIGHT = "_right";
+    private static final String SUFFIX_BG = "_bg";
+    private static final String SUFFIX_FILL = "_fill";
+
     private static final Map<String, TextureEntry> TEXTURES = new TreeMap<>();
     private static final Map<ResourceLocation, TextureEntry> EXTERNAL_CACHE = new TreeMap<>();
 
@@ -85,16 +90,11 @@ public final class HudTextureRegistry {
     private static ResolvedIcon computeResolved(String requestedName, boolean vertical) {
         String name = normalizeName(requestedName);
         if (!name.isEmpty() && !"auto".equals(name)) {
-            if (name.contains(":")) {
-                ResolvedIcon namespaced = resolveNamespaced(name, vertical);
-                if (namespaced != null) {
-                    return namespaced;
-                }
-            } else {
-                ResolvedIcon specific = resolveNamed(name, vertical);
-                if (specific != null) {
-                    return specific;
-                }
+            ResolvedIcon specific = name.contains(":")
+                    ? resolveNamespaced(name, vertical)
+                    : resolveNamed(name, vertical);
+            if (specific != null) {
+                return specific;
             }
         }
 
@@ -123,7 +123,7 @@ public final class HudTextureRegistry {
         }
 
         ResourceManager manager = Minecraft.getInstance().getResourceManager();
-        String dirSuffix = vertical ? "_up" : "_right";
+        String dirSuffix = vertical ? SUFFIX_UP : SUFFIX_RIGHT;
 
         ResolvedIcon directionalPair = tryExternalPair(manager, parsed.getNamespace(), basePath + dirSuffix);
         if (directionalPair != null) {
@@ -143,8 +143,8 @@ public final class HudTextureRegistry {
     }
 
     private static ResolvedIcon tryExternalPair(ResourceManager manager, String namespace, String basePath) {
-        TextureEntry bg = loadExternalTexture(manager, namespace, basePath + "_bg.png");
-        TextureEntry fill = loadExternalTexture(manager, namespace, basePath + "_fill.png");
+        TextureEntry bg = loadExternalTexture(manager, namespace, basePath + SUFFIX_BG + ".png");
+        TextureEntry fill = loadExternalTexture(manager, namespace, basePath + SUFFIX_FILL + ".png");
         if (bg != null && fill != null) {
             return new ResolvedIcon(bg, fill);
         }
@@ -176,14 +176,14 @@ public final class HudTextureRegistry {
     }
 
     private static ResolvedIcon resolveNamed(String name, boolean vertical) {
-        String dirSuffix = vertical ? "_up" : "_right";
+        String dirSuffix = vertical ? SUFFIX_UP : SUFFIX_RIGHT;
 
-        ResolvedIcon layeredDirectional = tryPair(name + dirSuffix + "_bg", name + dirSuffix + "_fill");
+        ResolvedIcon layeredDirectional = tryPair(name + dirSuffix + SUFFIX_BG, name + dirSuffix + SUFFIX_FILL);
         if (layeredDirectional != null) {
             return layeredDirectional;
         }
 
-        ResolvedIcon layeredGeneric = tryPair(name + "_bg", name + "_fill");
+        ResolvedIcon layeredGeneric = tryPair(name + SUFFIX_BG, name + SUFFIX_FILL);
         if (layeredGeneric != null) {
             return layeredGeneric;
         }
@@ -194,44 +194,43 @@ public final class HudTextureRegistry {
         }
 
         TextureEntry singleGeneric = TEXTURES.get(name);
-        if (singleGeneric != null) {
-            return new ResolvedIcon(null, singleGeneric);
+        return singleGeneric != null ? new ResolvedIcon(null, singleGeneric) : null;
+    }
+
+    private static ResolvedIcon resolveAuto(boolean vertical) {
+        String dirSuffix = vertical ? SUFFIX_UP : SUFFIX_RIGHT;
+        ResolvedIcon pair = findAutoPair(dirSuffix + SUFFIX_BG);
+        if (pair != null) {
+            return pair;
+        }
+        pair = findAutoPair(SUFFIX_BG);
+        if (pair != null) {
+            return pair;
+        }
+        ResolvedIcon single = findAutoSingle(dirSuffix);
+        if (single != null) {
+            return single;
+        }
+        return findAutoSingle(null);
+    }
+
+    private static ResolvedIcon findAutoPair(String bgSuffix) {
+        for (String key : TEXTURES.keySet()) {
+            if (key.endsWith(bgSuffix)) {
+                String fillKey = key.substring(0, key.length() - SUFFIX_BG.length()) + SUFFIX_FILL;
+                ResolvedIcon pair = tryPair(key, fillKey);
+                if (pair != null) {
+                    return pair;
+                }
+            }
         }
         return null;
     }
 
-    private static ResolvedIcon resolveAuto(boolean vertical) {
-        String dirBgSuffix = vertical ? "_up_bg" : "_right_bg";
-        for (String key : TEXTURES.keySet()) {
-            if (key.endsWith(dirBgSuffix)) {
-                String fillKey = key.substring(0, key.length() - 3) + "_fill";
-                ResolvedIcon pair = tryPair(key, fillKey);
-                if (pair != null) {
-                    return pair;
-                }
-            }
-        }
-
-        for (String key : TEXTURES.keySet()) {
-            if (key.endsWith("_bg")) {
-                String fillKey = key.substring(0, key.length() - 3) + "_fill";
-                ResolvedIcon pair = tryPair(key, fillKey);
-                if (pair != null) {
-                    return pair;
-                }
-            }
-        }
-
-        String dirSuffix = vertical ? "_up" : "_right";
+    private static ResolvedIcon findAutoSingle(String requiredSuffix) {
         for (Map.Entry<String, TextureEntry> entry : TEXTURES.entrySet()) {
             String key = entry.getKey();
-            if (key.endsWith(dirSuffix) && !isLayerFile(key)) {
-                return new ResolvedIcon(null, entry.getValue());
-            }
-        }
-
-        for (Map.Entry<String, TextureEntry> entry : TEXTURES.entrySet()) {
-            if (!isLayerFile(entry.getKey())) {
+            if (!isLayerFile(key) && (requiredSuffix == null || key.endsWith(requiredSuffix))) {
                 return new ResolvedIcon(null, entry.getValue());
             }
         }
@@ -248,7 +247,7 @@ public final class HudTextureRegistry {
     }
 
     private static boolean isLayerFile(String key) {
-        return key.endsWith("_bg") || key.endsWith("_fill");
+        return key.endsWith(SUFFIX_BG) || key.endsWith(SUFFIX_FILL);
     }
 
     private static String normalizeName(String raw) {

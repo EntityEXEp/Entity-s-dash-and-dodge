@@ -22,6 +22,8 @@ public final class Config {
     public static final ModConfigSpec.DoubleValue AIR_DODGE_FALL_DAMPENING;
     public static final ModConfigSpec.BooleanValue ALLOW_IN_WATER;
     public static final ModConfigSpec.DoubleValue WATER_DODGE_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue SWIM_LEAP_POSE_SECONDS;
+    public static final ModConfigSpec.DoubleValue SWIM_LEAP_GRAVITY_SCALE;
     public static final ModConfigSpec.BooleanValue BACKSTEP_WHEN_STILL;
     public static final ModConfigSpec.BooleanValue ALLOW_WHILE_USING_ITEM;
     public static final ModConfigSpec.BooleanValue STOP_USING_ITEM_ON_DODGE;
@@ -31,6 +33,7 @@ public final class Config {
     public static final ModConfigSpec.IntValue MAX_STAMINA_CHARGES;
     public static final ModConfigSpec.DoubleValue STAMINA_REGEN_SECONDS;
     public static final ModConfigSpec.DoubleValue STAMINA_REGEN_DELAY_SECONDS;
+    public static final ModConfigSpec.DoubleValue DEPLETED_REGEN_DELAY_SECONDS;
     public static final ModConfigSpec.BooleanValue RESET_REGEN_ON_DODGE;
     public static final ModConfigSpec.BooleanValue INFINITE_STAMINA_IN_CREATIVE;
 
@@ -68,7 +71,7 @@ public final class Config {
         COOLDOWN_SECONDS = BUILDER
                 .comment("Minimum time between dodge starts, in seconds (includes dodge motion time).")
                 .translation(KEY_PREFIX + "cooldownSeconds")
-                .defineInRange("cooldownSeconds", 1.15, 0.05, 10.0);
+                .defineInRange("cooldownSeconds", 1.25, 0.05, 10.0);
         ALLOW_IN_AIR = BUILDER
                 .comment("Allow dodging while airborne.")
                 .translation(KEY_PREFIX + "allowInAir")
@@ -89,6 +92,14 @@ public final class Config {
                 .comment("Force multiplier when dodging in water.")
                 .translation(KEY_PREFIX + "waterDodgeMultiplier")
                 .defineInRange("waterDodgeMultiplier", 0.80, 0.1, 2.0);
+        SWIM_LEAP_POSE_SECONDS = BUILDER
+                .comment("Maximum time to keep dolphin-leap swimming posture while airborne after exiting water via a swim-dash (0 disables).")
+                .translation(KEY_PREFIX + "swimLeapPoseSeconds")
+                .defineInRange("swimLeapPoseSeconds", 1.50, 0.0, 3.0);
+        SWIM_LEAP_GRAVITY_SCALE = BUILDER
+                .comment("Gravity multiplier while airborne in a dolphin leap out of water (lower = smoother, floatier arc; 1.0 = vanilla gravity).")
+                .translation(KEY_PREFIX + "swimLeapGravityScale")
+                .defineInRange("swimLeapGravityScale", 0.62, 0.2, 1.0);
         BACKSTEP_WHEN_STILL = BUILDER
                 .comment("Dodge backward if no movement key is pressed.")
                 .translation(KEY_PREFIX + "backstepWhenStill")
@@ -119,11 +130,15 @@ public final class Config {
         STAMINA_REGEN_SECONDS = BUILDER
                 .comment("Time in seconds to recharge one stamina arrow.")
                 .translation(KEY_PREFIX + "staminaRegenSeconds")
-                .defineInRange("staminaRegenSeconds", 1.75, 0.25, 15.0);
+                .defineInRange("staminaRegenSeconds", 2.05, 0.25, 15.0);
         STAMINA_REGEN_DELAY_SECONDS = BUILDER
                 .comment("Brief pause in seconds after dodging before stamina resumes recharging.")
                 .translation(KEY_PREFIX + "staminaRegenDelaySeconds")
-                .defineInRange("staminaRegenDelaySeconds", 0.35, 0.0, 5.0);
+                .defineInRange("staminaRegenDelaySeconds", 0.55, 0.0, 5.0);
+        DEPLETED_REGEN_DELAY_SECONDS = BUILDER
+                .comment("Longer pause in seconds before stamina starts recharging after spending the very last charge (0 charges left).")
+                .translation(KEY_PREFIX + "depletedRegenDelaySeconds")
+                .defineInRange("depletedRegenDelaySeconds", 2.35, 0.0, 10.0);
         RESET_REGEN_ON_DODGE = BUILDER
                 .comment("If true, dodging resets current partial arrow recharge progress back to 0.")
                 .translation(KEY_PREFIX + "resetRegenOnDodge")
@@ -238,6 +253,8 @@ public final class Config {
                 getOrDefault(AIR_DODGE_FALL_DAMPENING),
                 getOrDefault(ALLOW_IN_WATER),
                 getOrDefault(WATER_DODGE_MULTIPLIER),
+                getOrDefault(SWIM_LEAP_POSE_SECONDS),
+                getOrDefault(SWIM_LEAP_GRAVITY_SCALE),
                 getOrDefault(BACKSTEP_WHEN_STILL),
                 getOrDefault(ALLOW_WHILE_USING_ITEM),
                 getOrDefault(STOP_USING_ITEM_ON_DODGE),
@@ -246,6 +263,7 @@ public final class Config {
                 getOrDefault(MAX_STAMINA_CHARGES),
                 getOrDefault(STAMINA_REGEN_SECONDS),
                 getOrDefault(STAMINA_REGEN_DELAY_SECONDS),
+                getOrDefault(DEPLETED_REGEN_DELAY_SECONDS),
                 getOrDefault(RESET_REGEN_ON_DODGE),
                 getOrDefault(INFINITE_STAMINA_IN_CREATIVE),
                 getOrDefault(ENABLE_HUNGER_PENALTY),
@@ -277,6 +295,8 @@ public final class Config {
                 AIR_DODGE_FALL_DAMPENING.getDefault(),
                 ALLOW_IN_WATER.getDefault(),
                 WATER_DODGE_MULTIPLIER.getDefault(),
+                SWIM_LEAP_POSE_SECONDS.getDefault(),
+                SWIM_LEAP_GRAVITY_SCALE.getDefault(),
                 BACKSTEP_WHEN_STILL.getDefault(),
                 ALLOW_WHILE_USING_ITEM.getDefault(),
                 STOP_USING_ITEM_ON_DODGE.getDefault(),
@@ -285,6 +305,7 @@ public final class Config {
                 MAX_STAMINA_CHARGES.getDefault(),
                 STAMINA_REGEN_SECONDS.getDefault(),
                 STAMINA_REGEN_DELAY_SECONDS.getDefault(),
+                DEPLETED_REGEN_DELAY_SECONDS.getDefault(),
                 RESET_REGEN_ON_DODGE.getDefault(),
                 INFINITE_STAMINA_IN_CREATIVE.getDefault(),
                 ENABLE_HUNGER_PENALTY.getDefault(),
@@ -315,6 +336,8 @@ public final class Config {
             double airDodgeFallDampening,
             boolean allowInWater,
             double waterDodgeMultiplier,
+            double swimLeapPoseSeconds,
+            double swimLeapGravityScale,
             boolean backstepWhenStill,
             boolean allowWhileUsingItem,
             boolean stopUsingItemOnDodge,
@@ -323,6 +346,7 @@ public final class Config {
             int maxStaminaCharges,
             double staminaRegenSeconds,
             double staminaRegenDelaySeconds,
+            double depletedRegenDelaySeconds,
             boolean resetRegenOnDodge,
             boolean infiniteStaminaInCreative,
             boolean enableHungerPenalty,
@@ -356,6 +380,14 @@ public final class Config {
             return secondsToTicks(staminaRegenDelaySeconds);
         }
 
+        public int getDepletedRegenDelayTicks() {
+            return secondsToTicks(depletedRegenDelaySeconds);
+        }
+
+        public int getSwimLeapPoseTicks() {
+            return secondsToTicks(swimLeapPoseSeconds);
+        }
+
         public int getBaseStaminaRegenTicks() {
             return Math.max(1, secondsToTicks(staminaRegenSeconds));
         }
@@ -370,6 +402,8 @@ public final class Config {
             buf.writeDouble(s.airDodgeFallDampening());
             buf.writeBoolean(s.allowInWater());
             buf.writeDouble(s.waterDodgeMultiplier());
+            buf.writeDouble(s.swimLeapPoseSeconds());
+            buf.writeDouble(s.swimLeapGravityScale());
             buf.writeBoolean(s.backstepWhenStill());
             buf.writeBoolean(s.allowWhileUsingItem());
             buf.writeBoolean(s.stopUsingItemOnDodge());
@@ -378,6 +412,7 @@ public final class Config {
             ByteBufCodecs.VAR_INT.encode(buf, s.maxStaminaCharges());
             buf.writeDouble(s.staminaRegenSeconds());
             buf.writeDouble(s.staminaRegenDelaySeconds());
+            buf.writeDouble(s.depletedRegenDelaySeconds());
             buf.writeBoolean(s.resetRegenOnDodge());
             buf.writeBoolean(s.infiniteStaminaInCreative());
             buf.writeBoolean(s.enableHungerPenalty());
@@ -408,12 +443,15 @@ public final class Config {
                     buf.readDouble(),
                     buf.readBoolean(),
                     buf.readDouble(),
+                    buf.readDouble(),
+                    buf.readDouble(),
                     buf.readBoolean(),
                     buf.readBoolean(),
                     buf.readBoolean(),
                     buf.readBoolean(),
                     buf.readBoolean(),
                     ByteBufCodecs.VAR_INT.decode(buf),
+                    buf.readDouble(),
                     buf.readDouble(),
                     buf.readDouble(),
                     buf.readBoolean(),

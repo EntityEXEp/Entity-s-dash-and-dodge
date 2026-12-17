@@ -19,6 +19,7 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.fml.event.config.ModConfigEvent;
@@ -122,6 +123,7 @@ public final class DodgeEvents {
 
     public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            clearForcedSwimPose(player);
             LAST_SYNCED_REGEN_TICKS.remove(player.getUUID());
             LAST_COOLDOWN_MAX.remove(player.getUUID());
         }
@@ -146,6 +148,7 @@ public final class DodgeEvents {
             player.setData(DodgeAttachments.STAMINA_DELAY_TICKS, 0);
             player.setData(DodgeAttachments.IFRAME_TICKS, 0);
             player.setData(DodgeAttachments.ACTIVE_DODGE_TICKS, 0);
+            clearForcedSwimPose(player);
             player.setData(DodgeAttachments.COOLDOWN_TICKS, 0);
             player.setData(DodgeAttachments.PERFECT_DODGE_TRIGGERED, false);
             LAST_COOLDOWN_MAX.remove(player.getUUID());
@@ -156,6 +159,7 @@ public final class DodgeEvents {
 
     public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            clearForcedSwimPose(player);
             syncServerConfig(player);
             syncStamina(player);
         }
@@ -167,6 +171,7 @@ public final class DodgeEvents {
         }
 
         tickTimers(player);
+        tickSwimPose(player);
         tickStaminaRegen(player);
     }
 
@@ -192,6 +197,77 @@ public final class DodgeEvents {
             if (nextCooldown == 0) {
                 LAST_COOLDOWN_MAX.remove(player.getUUID());
             }
+        }
+    }
+
+    private static void tickSwimPose(ServerPlayer player) {
+        int swimPoseTicks = player.getData(DodgeAttachments.SWIM_POSE_TICKS);
+        if (swimPoseTicks <= 0) {
+            return;
+        }
+
+        boolean invalidState = player.isRemoved()
+                || !player.isAlive()
+                || player.isPassenger()
+                || player.isSleeping()
+                || player.isInLava()
+                || player.getAbilities().flying
+                || player.isFallFlying()
+                || player.onClimbable();
+        if (invalidState) {
+            clearForcedSwimPose(player);
+            return;
+        }
+
+        boolean inWater = player.isInWater();
+        boolean airborneLeap = Boolean.TRUE.equals(player.getData(DodgeAttachments.SWIM_LEAP_AIRBORNE));
+        if (!airborneLeap) {
+            handleSwimLaunchWindow(player, swimPoseTicks, inWater);
+            return;
+        }
+
+        if (inWater) {
+            clearForcedSwimPose(player);
+            if (player.isSprinting()) {
+                player.setSwimming(true);
+                player.setPose(Pose.SWIMMING);
+            }
+            return;
+        }
+
+        if (player.onGround()) {
+            clearForcedSwimPose(player);
+            return;
+        }
+
+        int nextTicks = swimPoseTicks - 1;
+        player.setData(DodgeAttachments.SWIM_POSE_TICKS, nextTicks);
+        if (nextTicks == 0) {
+            clearForcedSwimPose(player);
+        }
+    }
+
+    private static void handleSwimLaunchWindow(ServerPlayer player, int swimPoseTicks, boolean inWater) {
+        if (!inWater && !player.onGround()) {
+            int leapTicks = ServerWorldConfig.getEffectiveSnapshot().getSwimLeapPoseTicks();
+            if (leapTicks > 0) {
+                player.setData(DodgeAttachments.SWIM_LEAP_AIRBORNE, true);
+                player.setData(DodgeAttachments.SWIM_POSE_TICKS, leapTicks);
+                return;
+            }
+        }
+        int nextTicks = swimPoseTicks - 1;
+        player.setData(DodgeAttachments.SWIM_POSE_TICKS, nextTicks);
+        if (nextTicks == 0 && player.getForcedPose() == Pose.SWIMMING) {
+            player.setForcedPose(null);
+        }
+    }
+
+    private static void clearForcedSwimPose(ServerPlayer player) {
+        player.setData(DodgeAttachments.SWIM_POSE_TICKS, 0);
+        player.setData(DodgeAttachments.SWIM_LEAP_AIRBORNE, false);
+        if (player.getForcedPose() == Pose.SWIMMING) {
+            player.setForcedPose(null);
         }
     }
 
@@ -355,9 +431,7 @@ public final class DodgeEvents {
             return;
         }
 
-        SoundEvent sound = !onGround
-                ? DodgeSounds.DODGE_AIR.get()
-                : (dodgeType.isForwardRoll() ? DodgeSounds.DODGE_ROLL.get() : DodgeSounds.DODGE_DASH.get());
+        SoundEvent sound = resolveLandSound(dodgeType, onGround);
         float pitch = dodgeType.isForwardRoll() ? 0.95F : 1.05F;
         level.playSound(null, player.getX(), player.getY(), player.getZ(),
                 sound, SoundSource.PLAYERS, 0.55F, pitch);
@@ -377,6 +451,13 @@ public final class DodgeEvents {
                     player.getX(), player.getY() + 0.1, player.getZ(),
                     4, 0.20, 0.08, 0.20, 0.02);
         }
+    }
+
+    private static SoundEvent resolveLandSound(DodgeType dodgeType, boolean onGround) {
+        if (!onGround) {
+            return DodgeSounds.DODGE_AIR.get();
+        }
+        return dodgeType.isForwardRoll() ? DodgeSounds.DODGE_ROLL.get() : DodgeSounds.DODGE_DASH.get();
     }
 
     private static boolean canEvadeDamageSource(DamageSource source) {

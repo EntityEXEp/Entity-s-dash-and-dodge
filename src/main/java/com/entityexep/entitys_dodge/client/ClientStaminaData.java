@@ -6,21 +6,27 @@ import net.minecraft.util.Mth;
 
 public final class ClientStaminaData {
     private static final int PERFECT_FLASH_DURATION_TICKS = 10;
+    private static final float PERFECT_FLASH_DURATION_F = 10.0F;
+    private static final int EMPTY_FLASH_DURATION_TICKS = 10;
+    private static final float EMPTY_FLASH_DURATION_F = 10.0F;
 
     private static boolean initialized = false;
     private static int charges = 3;
     private static int maxCharges = 3;
     private static int regenTicks = 0;
     private static int prevRegenTicks = 0;
-    private static int regenNeededTicks = 35;
+    private static int regenNeededTicks = 52;
     private static int delayTicks = 0;
 
     private static int cooldownTicks = 0;
     private static int prevCooldownTicks = 0;
-    private static int cooldownMaxTicks = 23;
+    private static int cooldownMaxTicks = 28;
 
     private static int perfectFlashTicks = 0;
     private static int prevPerfectFlashTicks = 0;
+
+    private static int emptyFlashTicks = 0;
+    private static int prevEmptyFlashTicks = 0;
 
     private static Config.Snapshot serverConfig = Config.defaultsSnapshot();
     private static boolean worldOverrideActive = false;
@@ -70,8 +76,16 @@ public final class ClientStaminaData {
                 regenTicks = 0;
                 prevRegenTicks = 0;
             }
-            delayTicks = serverConfig.getStaminaRegenDelayTicks();
+            int baseDelay = serverConfig.getStaminaRegenDelayTicks();
+            delayTicks = charges == 0
+                    ? Math.max(baseDelay, serverConfig.getDepletedRegenDelayTicks())
+                    : baseDelay;
         }
+    }
+
+    public static void triggerEmptyFlash() {
+        emptyFlashTicks = EMPTY_FLASH_DURATION_TICKS;
+        prevEmptyFlashTicks = EMPTY_FLASH_DURATION_TICKS;
     }
 
     public static void tick() {
@@ -83,6 +97,11 @@ public final class ClientStaminaData {
         prevPerfectFlashTicks = perfectFlashTicks;
         if (perfectFlashTicks > 0) {
             perfectFlashTicks--;
+        }
+
+        prevEmptyFlashTicks = emptyFlashTicks;
+        if (emptyFlashTicks > 0) {
+            emptyFlashTicks--;
         }
 
         if (!initialized) {
@@ -98,7 +117,7 @@ public final class ClientStaminaData {
 
         if (charges < maxCharges) {
             // Cap visual prediction just before completion and let the server grant the actual charge
-            regenTicks = Math.clamp(regenTicks + 1, 0, Math.max(0, regenNeededTicks - 1));
+            regenTicks = Math.clamp(regenTicks + 1L, 0, Math.max(0, regenNeededTicks - 1));
         } else {
             regenTicks = 0;
             prevRegenTicks = 0;
@@ -111,13 +130,15 @@ public final class ClientStaminaData {
         maxCharges = 3;
         regenTicks = 0;
         prevRegenTicks = 0;
-        regenNeededTicks = 35;
+        regenNeededTicks = 52;
         delayTicks = 0;
         cooldownTicks = 0;
         prevCooldownTicks = 0;
-        cooldownMaxTicks = 23;
+        cooldownMaxTicks = 28;
         perfectFlashTicks = 0;
         prevPerfectFlashTicks = 0;
+        emptyFlashTicks = 0;
+        prevEmptyFlashTicks = 0;
         serverConfig = Config.defaultsSnapshot();
         worldOverrideActive = false;
     }
@@ -143,7 +164,7 @@ public final class ClientStaminaData {
     }
 
     public static boolean isFull() {
-        return charges >= maxCharges && cooldownTicks <= 0;
+        return charges >= maxCharges && cooldownTicks <= 0 && emptyFlashTicks <= 0;
     }
 
     public static boolean hasCharge() {
@@ -158,16 +179,24 @@ public final class ClientStaminaData {
         if (cooldownTicks <= 0 && prevCooldownTicks <= 0) {
             return 0.0F;
         }
-        float smooth = Mth.lerp(partialTick, prevCooldownTicks, cooldownTicks);
-        return Mth.clamp(smooth / Math.max(1, cooldownMaxTicks), 0.0F, 1.0F);
+        float smooth = Mth.lerp(partialTick, (float) prevCooldownTicks, (float) cooldownTicks);
+        return Mth.clamp(smooth / (float) Math.max(1, cooldownMaxTicks), 0.0F, 1.0F);
     }
 
     public static float getPerfectFlashProgress(float partialTick) {
         if (perfectFlashTicks <= 0 && prevPerfectFlashTicks <= 0) {
             return 0.0F;
         }
-        float smooth = Mth.lerp(partialTick, prevPerfectFlashTicks, perfectFlashTicks);
-        return Mth.clamp(smooth / PERFECT_FLASH_DURATION_TICKS, 0.0F, 1.0F);
+        float smooth = Mth.lerp(partialTick, (float) prevPerfectFlashTicks, (float) perfectFlashTicks);
+        return Mth.clamp(smooth / PERFECT_FLASH_DURATION_F, 0.0F, 1.0F);
+    }
+
+    public static float getEmptyFlashProgress(float partialTick) {
+        if (emptyFlashTicks <= 0 && prevEmptyFlashTicks <= 0) {
+            return 0.0F;
+        }
+        float smooth = Mth.lerp(partialTick, (float) prevEmptyFlashTicks, (float) emptyFlashTicks);
+        return Mth.clamp(smooth / EMPTY_FLASH_DURATION_F, 0.0F, 1.0F);
     }
 
     public static float getChargeFill(int index, float partialTick) {
@@ -176,9 +205,9 @@ public final class ClientStaminaData {
         }
         if (index == charges && regenNeededTicks > 0) {
             float smooth = (delayTicks == 0 && regenTicks >= prevRegenTicks)
-                    ? Mth.lerp(partialTick, prevRegenTicks, regenTicks)
-                    : regenTicks;
-            return Mth.clamp(smooth / regenNeededTicks, 0.0F, 0.99F);
+                    ? Mth.lerp(partialTick, (float) prevRegenTicks, (float) regenTicks)
+                    : (float) regenTicks;
+            return Mth.clamp(smooth / (float) regenNeededTicks, 0.0F, 0.99F);
         }
         return 0.0F;
     }
