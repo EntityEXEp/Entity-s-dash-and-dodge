@@ -9,6 +9,9 @@ public final class DodgeRules {
     private DodgeRules() {
     }
 
+    public record DodgeContext(boolean onGround, boolean inWater, boolean swimming) {
+    }
+
     public static boolean canDodgeInState(Player player, Config.Snapshot settings) {
         if (!player.isAlive()
                 || player.isSpectator()
@@ -142,35 +145,30 @@ public final class DodgeRules {
 
     public static void applyDodgeMotion(
             Player player,
-            double dirX,
-            double dirY,
-            double dirZ,
+            Vec3 direction,
             double power,
             double upwardLift,
-            double airFallDampening,
-            boolean stopUsingItem,
-            boolean onGround,
-            boolean inWater,
-            boolean swimming
+            Config.Snapshot settings,
+            DodgeContext context
     ) {
-        if (stopUsingItem && player.isUsingItem()) {
+        if (settings.stopUsingItemOnDodge() && player.isUsingItem()) {
             player.stopUsingItem();
         }
 
         double currentY = player.getDeltaMovement().y;
         double vy;
-        if (inWater && swimming) {
-            vy = dirY * power;
-        } else if (onGround) {
+        if (context.inWater() && context.swimming()) {
+            vy = direction.y * power;
+        } else if (context.onGround()) {
             vy = Math.max(currentY, upwardLift);
-        } else if (currentY < 0.0 && airFallDampening > 0.0) {
-            vy = currentY * (1.0 - Mth.clamp(airFallDampening, 0.0, 1.0));
+        } else if (currentY < 0.0 && settings.airDodgeFallDampening() > 0.0) {
+            vy = currentY * (1.0 - Mth.clamp(settings.airDodgeFallDampening(), 0.0, 1.0));
         } else {
             vy = currentY;
         }
 
-        player.setDeltaMovement(dirX * power, vy, dirZ * power);
-        if (onGround) {
+        player.setDeltaMovement(direction.x * power, vy, direction.z * power);
+        if (context.onGround()) {
             player.resetFallDistance();
         }
     }

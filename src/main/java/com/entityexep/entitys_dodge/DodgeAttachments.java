@@ -1,12 +1,15 @@
 package com.entityexep.entitys_dodge;
 
+import com.entityexep.entitys_dodge.api.DodgeType;
 import com.mojang.serialization.Codec;
 import java.util.function.Supplier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
-public class DodgeAttachments {
+public final class DodgeAttachments {
     private DodgeAttachments() {
     }
 
@@ -16,6 +19,12 @@ public class DodgeAttachments {
     // Remaining invincibility frame (i-frame) duration in ticks (20 ticks = 1 second)
     public static final Supplier<AttachmentType<Integer>> IFRAME_TICKS = ATTACHMENT_TYPES.register(
             "iframe_ticks",
+            () -> AttachmentType.builder(() -> 0).build()
+    );
+
+    // Remaining ticks during which the player is actively executing a dodge motion
+    public static final Supplier<AttachmentType<Integer>> ACTIVE_DODGE_TICKS = ATTACHMENT_TYPES.register(
+            "active_dodge_ticks",
             () -> AttachmentType.builder(() -> 0).build()
     );
 
@@ -46,7 +55,7 @@ public class DodgeAttachments {
     // Name of the active/most recent DodgeType (used by Perfect Dodge events)
     public static final Supplier<AttachmentType<String>> LAST_DODGE_TYPE = ATTACHMENT_TYPES.register(
             "last_dodge_type",
-            () -> AttachmentType.builder(() -> "DASH_BACK").build()
+            () -> AttachmentType.builder(DodgeType.DASH_BACK::name).build()
     );
 
     // Prevents granting multiple Perfect Dodge rewards during a single dodge
@@ -54,4 +63,25 @@ public class DodgeAttachments {
             "perfect_dodge_triggered",
             () -> AttachmentType.builder(() -> false).build()
     );
+
+    public static int getOrInitStaminaCharges(Player player, int maxCharges) {
+        int charges = player.getData(STAMINA_CHARGES);
+        if (charges < 0 || charges > maxCharges) {
+            charges = Math.max(1, maxCharges);
+            player.setData(STAMINA_CHARGES, charges);
+            player.setData(STAMINA_REGEN_TICKS, 0);
+        }
+        return Mth.clamp(charges, 0, Math.max(1, maxCharges));
+    }
+
+    public static DodgeType parseDodgeType(String name) {
+        if (name == null) {
+            return DodgeType.DASH_BACK;
+        }
+        try {
+            return DodgeType.valueOf(name);
+        } catch (IllegalArgumentException ex) {
+            return DodgeType.DASH_BACK;
+        }
+    }
 }

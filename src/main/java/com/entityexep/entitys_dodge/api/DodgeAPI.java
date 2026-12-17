@@ -1,0 +1,110 @@
+package com.entityexep.entitys_dodge.api;
+
+import com.entityexep.entitys_dodge.Config;
+import com.entityexep.entitys_dodge.DodgeAttachments;
+import com.entityexep.entitys_dodge.DodgeAttributes;
+import com.entityexep.entitys_dodge.DodgeEvents;
+import com.entityexep.entitys_dodge.DodgeRules;
+import com.entityexep.entitys_dodge.ServerWorldConfig;
+import net.minecraft.core.Holder;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.player.Player;
+
+/**
+ * Public API facade for Entity's Dash & Dodge.
+ * Safe for external mods to query player dodge state, stamina, and attributes.
+ */
+public final class DodgeAPI {
+    private DodgeAPI() {
+    }
+
+    public static Holder<Attribute> maxStaminaAttribute() {
+        return DodgeAttributes.MAX_STAMINA;
+    }
+
+    public static Holder<Attribute> staminaRegenSpeedAttribute() {
+        return DodgeAttributes.STAMINA_REGEN_SPEED;
+    }
+
+    public static Holder<Attribute> dodgePowerAttribute() {
+        return DodgeAttributes.DODGE_POWER;
+    }
+
+    public static Holder<Attribute> iFrameDurationAttribute() {
+        return DodgeAttributes.IFRAME_DURATION;
+    }
+
+    public static Holder<Attribute> cooldownMultiplierAttribute() {
+        return DodgeAttributes.COOLDOWN_MULTIPLIER;
+    }
+
+    public static Config.Snapshot getEffectiveServerConfig() {
+        return ServerWorldConfig.getEffectiveSnapshot();
+    }
+
+    public static int getMaxStaminaCharges(Player player) {
+        return DodgeRules.computeMaxStaminaCharges(player, getEffectiveServerConfig());
+    }
+
+    public static int getStaminaCharges(Player player) {
+        int maxCharges = getMaxStaminaCharges(player);
+        int charges = player.getData(DodgeAttachments.STAMINA_CHARGES);
+        if (charges < 0) {
+            return maxCharges;
+        }
+        return Mth.clamp(charges, 0, maxCharges);
+    }
+
+    public static void setStaminaCharges(ServerPlayer player, int charges) {
+        int maxCharges = getMaxStaminaCharges(player);
+        int clamped = Mth.clamp(charges, 0, maxCharges);
+        player.setData(DodgeAttachments.STAMINA_CHARGES, clamped);
+        if (clamped >= maxCharges) {
+            player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
+            player.setData(DodgeAttachments.STAMINA_DELAY_TICKS, 0);
+        }
+        DodgeEvents.syncStamina(player);
+    }
+
+    public static void addStaminaCharges(ServerPlayer player, int delta) {
+        setStaminaCharges(player, getStaminaCharges(player) + delta);
+    }
+
+    public static int getRemainingCooldownTicks(Player player) {
+        return Math.max(0, player.getData(DodgeAttachments.COOLDOWN_TICKS));
+    }
+
+    public static void setCooldownTicks(ServerPlayer player, int ticks) {
+        player.setData(DodgeAttachments.COOLDOWN_TICKS, Math.max(0, ticks));
+    }
+
+    public static int getRemainingIFrameTicks(Player player) {
+        return Math.max(0, player.getData(DodgeAttachments.IFRAME_TICKS));
+    }
+
+    public static void setIFrameTicks(ServerPlayer player, int ticks) {
+        int clamped = Math.max(0, ticks);
+        player.setData(DodgeAttachments.IFRAME_TICKS, clamped);
+        if (clamped == 0) {
+            player.setData(DodgeAttachments.PERFECT_DODGE_TRIGGERED, false);
+        }
+    }
+
+    public static boolean isDodgeInvulnerable(Player player) {
+        return getRemainingIFrameTicks(player) > 0;
+    }
+
+    public static boolean isActivelyDodging(Player player) {
+        return player.getData(DodgeAttachments.ACTIVE_DODGE_TICKS) > 0;
+    }
+
+    public static DodgeType getLastDodgeType(Player player) {
+        return DodgeAttachments.parseDodgeType(player.getData(DodgeAttachments.LAST_DODGE_TYPE));
+    }
+
+    public static boolean canPlayerDodgeInState(Player player) {
+        return DodgeRules.canDodgeInState(player, getEffectiveServerConfig());
+    }
+}

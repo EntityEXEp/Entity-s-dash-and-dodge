@@ -1,7 +1,9 @@
 package com.entityexep.entitys_dodge.api;
 
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.ICancellableEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
@@ -17,20 +19,132 @@ public abstract class DodgeEvent extends PlayerEvent {
         return dodgeType;
     }
 
+    public record Context(
+            Vec3 direction,
+            double upwardLift,
+            int cooldownTicks,
+            boolean onGround,
+            boolean inWater,
+            boolean swimming
+    ) {
+        public Context {
+            direction = direction != null ? direction : Vec3.ZERO;
+            cooldownTicks = Math.max(1, cooldownTicks);
+        }
+    }
+
+    public record PerfectOptions(
+            int staminaRefund,
+            int speedBoostTicks,
+            boolean grantSpeedBoost,
+            boolean spawnParticles,
+            boolean playSound
+    ) {
+    }
+
+    /**
+     * Fired on both client (before prediction/request) and server (before execution)
+     * to check whether the player is currently allowed to initiate a dodge.
+     */
+    @SuppressWarnings("java:S110") // Inheriting from NeoForge's PlayerEvent already has 5 ancestors
+    public static class CanDodge extends DodgeEvent implements ICancellableEvent {
+        private final boolean onGround;
+        private final boolean inWater;
+        private final boolean swimming;
+        private Component denyMessage;
+
+        public CanDodge(Player player, DodgeType dodgeType, boolean onGround, boolean inWater, boolean swimming) {
+            super(player, dodgeType);
+            this.onGround = onGround;
+            this.inWater = inWater;
+            this.swimming = swimming;
+        }
+
+        public boolean isOnGround() {
+            return onGround;
+        }
+
+        public boolean isInWater() {
+            return inWater;
+        }
+
+        public boolean isSwimming() {
+            return swimming;
+        }
+
+        public boolean isClientSide() {
+            return getEntity().level().isClientSide();
+        }
+
+        /**
+         * Optional action-bar message shown to the player if the event is canceled.
+         * May be null.
+         */
+        public Component getDenyMessage() {
+            return denyMessage;
+        }
+
+        public void setDenyMessage(Component denyMessage) {
+            this.denyMessage = denyMessage;
+        }
+    }
+
     /**
      * Fired on the server before a dodge is executed.
-     * Cancel this event to prevent the dodge, or adjust its power, stamina cost, and i-frames.
+     * Cancel this event to prevent the dodge, or adjust its direction, power, upward lift,
+     * stamina cost, cooldown, and i-frames.
      */
+    @SuppressWarnings("java:S110") // Inheriting from NeoForge's PlayerEvent already has 5 ancestors
     public static class Pre extends DodgeEvent implements ICancellableEvent {
+        private Vec3 direction;
         private double power;
+        private double upwardLift;
         private int staminaCost;
         private int iFrameTicks;
+        private int cooldownTicks;
+        private final boolean onGround;
+        private final boolean inWater;
+        private final boolean swimming;
 
         public Pre(Player player, DodgeType dodgeType, double power, int staminaCost, int iFrameTicks) {
+            this(
+                    player,
+                    dodgeType,
+                    new Context(Vec3.ZERO, 0.10, 23, player.onGround(), player.isInWater(), player.isSwimming()),
+                    power,
+                    staminaCost,
+                    iFrameTicks
+            );
+        }
+
+        public Pre(
+                Player player,
+                DodgeType dodgeType,
+                Context context,
+                double power,
+                int staminaCost,
+                int iFrameTicks
+        ) {
             super(player, dodgeType);
-            this.power = power;
-            this.staminaCost = staminaCost;
-            this.iFrameTicks = iFrameTicks;
+            this.direction = context.direction();
+            this.power = Math.max(0.0, power);
+            this.upwardLift = Math.max(0.0, context.upwardLift());
+            this.staminaCost = Math.max(0, staminaCost);
+            this.iFrameTicks = Math.max(0, iFrameTicks);
+            this.cooldownTicks = Math.max(1, context.cooldownTicks());
+            this.onGround = context.onGround();
+            this.inWater = context.inWater();
+            this.swimming = context.swimming();
+        }
+
+        public Vec3 getDirection() {
+            return direction;
+        }
+
+        public void setDirection(Vec3 direction) {
+            if (direction != null && direction.lengthSqr() >= 1.0E-6) {
+                this.direction = direction.normalize();
+            }
         }
 
         public double getPower() {
@@ -39,6 +153,14 @@ public abstract class DodgeEvent extends PlayerEvent {
 
         public void setPower(double power) {
             this.power = Math.max(0.0, power);
+        }
+
+        public double getUpwardLift() {
+            return upwardLift;
+        }
+
+        public void setUpwardLift(double upwardLift) {
+            this.upwardLift = Math.max(0.0, upwardLift);
         }
 
         public int getStaminaCost() {
@@ -56,38 +178,123 @@ public abstract class DodgeEvent extends PlayerEvent {
         public void setIFrameTicks(int iFrameTicks) {
             this.iFrameTicks = Math.max(0, iFrameTicks);
         }
+
+        public int getCooldownTicks() {
+            return cooldownTicks;
+        }
+
+        public void setCooldownTicks(int cooldownTicks) {
+            this.cooldownTicks = Math.max(1, cooldownTicks);
+        }
+
+        public boolean isOnGround() {
+            return onGround;
+        }
+
+        public boolean isInWater() {
+            return inWater;
+        }
+
+        public boolean isSwimming() {
+            return swimming;
+        }
     }
 
     /**
-     * Fired on the server right after a dodge impulse has been applied.
+     * Fired on the server right after a dodge has been accepted and applied.
      */
+    @SuppressWarnings("java:S110") // Inheriting from NeoForge's PlayerEvent already has 5 ancestors
     public static class Post extends DodgeEvent {
+        private final Vec3 direction;
         private final double appliedPower;
+        private final double appliedUpwardLift;
         private final int staminaSpent;
+        private final int appliedIFrameTicks;
+        private final int appliedCooldownTicks;
+        private final boolean onGround;
+        private final boolean inWater;
+        private final boolean swimming;
 
         public Post(Player player, DodgeType dodgeType, double appliedPower, int staminaSpent) {
+            this(
+                    player,
+                    dodgeType,
+                    new Context(Vec3.ZERO, 0.10, 23, player.onGround(), player.isInWater(), player.isSwimming()),
+                    appliedPower,
+                    staminaSpent,
+                    0
+            );
+        }
+
+        public Post(
+                Player player,
+                DodgeType dodgeType,
+                Context context,
+                double appliedPower,
+                int staminaSpent,
+                int appliedIFrameTicks
+        ) {
             super(player, dodgeType);
+            this.direction = context.direction();
             this.appliedPower = appliedPower;
+            this.appliedUpwardLift = context.upwardLift();
             this.staminaSpent = staminaSpent;
+            this.appliedIFrameTicks = appliedIFrameTicks;
+            this.appliedCooldownTicks = context.cooldownTicks();
+            this.onGround = context.onGround();
+            this.inWater = context.inWater();
+            this.swimming = context.swimming();
+        }
+
+        public Vec3 getDirection() {
+            return direction;
         }
 
         public double getAppliedPower() {
             return appliedPower;
         }
 
+        public double getAppliedUpwardLift() {
+            return appliedUpwardLift;
+        }
+
         public int getStaminaSpent() {
             return staminaSpent;
+        }
+
+        public int getAppliedIFrameTicks() {
+            return appliedIFrameTicks;
+        }
+
+        public int getAppliedCooldownTicks() {
+            return appliedCooldownTicks;
+        }
+
+        public boolean isOnGround() {
+            return onGround;
+        }
+
+        public boolean isInWater() {
+            return inWater;
+        }
+
+        public boolean isSwimming() {
+            return swimming;
         }
     }
 
     /**
      * Fired on the server when incoming damage is evaded during dodge invincibility frames.
      */
+    @SuppressWarnings("java:S110") // Inheriting from NeoForge's PlayerEvent already has 5 ancestors
     public static class Perfect extends DodgeEvent implements ICancellableEvent {
         private final DamageSource damageSource;
         private final float evadedDamage;
         private int staminaRefund;
+        private int speedBoostTicks;
         private boolean grantSpeedBoost;
+        private boolean spawnParticles;
+        private boolean playSound;
 
         public Perfect(
                 Player player,
@@ -97,11 +304,30 @@ public abstract class DodgeEvent extends PlayerEvent {
                 int staminaRefund,
                 boolean grantSpeedBoost
         ) {
+            this(
+                    player,
+                    dodgeType,
+                    damageSource,
+                    evadedDamage,
+                    new PerfectOptions(staminaRefund, grantSpeedBoost ? 30 : 0, grantSpeedBoost, true, true)
+            );
+        }
+
+        public Perfect(
+                Player player,
+                DodgeType dodgeType,
+                DamageSource damageSource,
+                float evadedDamage,
+                PerfectOptions options
+        ) {
             super(player, dodgeType);
             this.damageSource = damageSource;
             this.evadedDamage = evadedDamage;
-            this.staminaRefund = staminaRefund;
-            this.grantSpeedBoost = grantSpeedBoost;
+            this.staminaRefund = Math.max(0, options.staminaRefund());
+            this.speedBoostTicks = Math.max(0, options.speedBoostTicks());
+            this.grantSpeedBoost = options.grantSpeedBoost() && this.speedBoostTicks > 0;
+            this.spawnParticles = options.spawnParticles();
+            this.playSound = options.playSound();
         }
 
         public DamageSource getDamageSource() {
@@ -120,12 +346,37 @@ public abstract class DodgeEvent extends PlayerEvent {
             this.staminaRefund = Math.max(0, staminaRefund);
         }
 
+        public int getSpeedBoostTicks() {
+            return speedBoostTicks;
+        }
+
+        public void setSpeedBoostTicks(int speedBoostTicks) {
+            this.speedBoostTicks = Math.max(0, speedBoostTicks);
+            this.grantSpeedBoost = this.speedBoostTicks > 0;
+        }
+
         public boolean shouldGrantSpeedBoost() {
-            return grantSpeedBoost;
+            return grantSpeedBoost && speedBoostTicks > 0;
         }
 
         public void setGrantSpeedBoost(boolean grantSpeedBoost) {
             this.grantSpeedBoost = grantSpeedBoost;
+        }
+
+        public boolean shouldSpawnParticles() {
+            return spawnParticles;
+        }
+
+        public void setSpawnParticles(boolean spawnParticles) {
+            this.spawnParticles = spawnParticles;
+        }
+
+        public boolean shouldPlaySound() {
+            return playSound;
+        }
+
+        public void setPlaySound(boolean playSound) {
+            this.playSound = playSound;
         }
     }
 }
