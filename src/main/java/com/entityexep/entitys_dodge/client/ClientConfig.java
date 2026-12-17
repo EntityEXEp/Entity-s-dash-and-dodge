@@ -1,8 +1,11 @@
 package com.entityexep.entitys_dodge.client;
 
+import com.entityexep.entitys_dodge.EntitysDodge;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
-public class ClientConfig {
+public final class ClientConfig {
+    private static final String KEY_PREFIX = EntitysDodge.MODID + ".configuration.";
+
     private ClientConfig() {
     }
 
@@ -10,6 +13,8 @@ public class ClientConfig {
 
     public static final ModConfigSpec.BooleanValue SHOW_STAMINA_HUD;
     public static final ModConfigSpec.BooleanValue HIDE_HUD_WHEN_FULL;
+    public static final ModConfigSpec.BooleanValue SHOW_COOLDOWN_INDICATOR;
+    public static final ModConfigSpec.BooleanValue SHOW_PERFECT_DODGE_FLASH;
     public static final ModConfigSpec.EnumValue<HudPosition> HUD_POSITION;
     public static final ModConfigSpec.ConfigValue<String> TEXTURE_NAME;
     public static final ModConfigSpec.BooleanValue TINT_TEXTURE;
@@ -24,60 +29,97 @@ public class ClientConfig {
     public static final ModConfigSpec.EnumValue<CameraMode> CAMERA_MODE;
     public static final ModConfigSpec.BooleanValue CAMERA_FIRST_PERSON_ONLY;
 
+    public static final ModConfigSpec.BooleanValue ENABLE_DOUBLE_TAP_DODGE;
+    public static final ModConfigSpec.IntValue DOUBLE_TAP_WINDOW_TICKS;
+
     public static final ModConfigSpec.BooleanValue SHOW_TIME_IN_TICKS;
 
     static {
         BUILDER.push("hud");
         SHOW_STAMINA_HUD = BUILDER
                 .comment("Show the dodge stamina indicator on the screen.")
+                .translation(KEY_PREFIX + "showStaminaHud")
                 .define("showStaminaHud", true);
         HIDE_HUD_WHEN_FULL = BUILDER
                 .comment("Hide stamina HUD when all charges are full.")
+                .translation(KEY_PREFIX + "hideHudWhenFull")
                 .define("hideHudWhenFull", false);
+        SHOW_COOLDOWN_INDICATOR = BUILDER
+                .comment("Show a subtle cooldown bar and dim icons while waiting between consecutive dodges.")
+                .translation(KEY_PREFIX + "showCooldownIndicator")
+                .define("showCooldownIndicator", true);
+        SHOW_PERFECT_DODGE_FLASH = BUILDER
+                .comment("Briefly flash the stamina HUD on a Perfect Dodge.")
+                .translation(KEY_PREFIX + "showPerfectDodgeFlash")
+                .define("showPerfectDodgeFlash", true);
         HUD_POSITION = BUILDER
                 .comment("HUD placement: vertical beside the hotbar, or horizontal above food/health/below crosshair.")
+                .translation(KEY_PREFIX + "hudPosition")
                 .defineEnum("hudPosition", HudPosition.RIGHT_OF_HOTBAR);
         TEXTURE_NAME = BUILDER
-                .comment("Texture name inside assets/entitys_dodge/textures/gui/ (without .png), or 'auto' to pick automatically.")
+                .comment("Texture name inside assets/entitys_dodge/textures/gui/ (or modid:name), or 'auto' to pick automatically.")
+                .translation(KEY_PREFIX + "textureName")
                 .define("textureName", "auto");
         TINT_TEXTURE = BUILDER
                 .comment("Apply the selected color theme to single-file PNG textures (paired _bg/_fill textures always tint _fill).")
+                .translation(KEY_PREFIX + "tintTexture")
                 .define("tintTexture", false);
         ARROW_THEME = BUILDER
                 .comment("Color theme for fallback HUD or tinted textures. Choose CUSTOM to use customColorHex.")
+                .translation(KEY_PREFIX + "arrowTheme")
                 .defineEnum("arrowTheme", ArrowTheme.CYAN);
         CUSTOM_COLOR_HEX = BUILDER
                 .comment("Custom hex color (#RRGGBB) used when arrowTheme is set to CUSTOM.")
+                .translation(KEY_PREFIX + "customColorHex")
                 .define("customColorHex", "#38BDF8", ClientConfig::isValidHex);
         ARROW_SIZE = BUILDER
                 .comment("Icon height in GUI pixels (0 = automatic size from your PNG file).")
+                .translation(KEY_PREFIX + "arrowSize")
                 .defineInRange("arrowSize", 0, 0, 32);
         ARROW_SPACING = BUILDER
                 .comment("Gap in GUI pixels between stamina icons.")
+                .translation(KEY_PREFIX + "arrowSpacing")
                 .defineInRange("arrowSpacing", 2, -8, 16);
         HUD_OPACITY = BUILDER
                 .comment("Overall opacity of the stamina HUD (0.2 to 1.0).")
+                .translation(KEY_PREFIX + "hudOpacity")
                 .defineInRange("hudOpacity", 1.0, 0.2, 1.0);
         HUD_OFFSET_X = BUILDER
                 .comment("Fine horizontal pixel offset for the stamina HUD.")
+                .translation(KEY_PREFIX + "hudOffsetX")
                 .defineInRange("hudOffsetX", 0, -300, 300);
         HUD_OFFSET_Y = BUILDER
                 .comment("Fine vertical pixel offset for the stamina HUD.")
+                .translation(KEY_PREFIX + "hudOffsetY")
                 .defineInRange("hudOffsetY", 0, -300, 300);
         BUILDER.pop();
 
         BUILDER.push("camera");
         CAMERA_MODE = BUILDER
                 .comment("Camera behavior during a dodge: STABLE (none), SUBTLE (gentle tilt), or FULL_ROLL (360-degree front flip on forward roll).")
+                .translation(KEY_PREFIX + "cameraMode")
                 .defineEnum("cameraMode", CameraMode.SUBTLE);
         CAMERA_FIRST_PERSON_ONLY = BUILDER
                 .comment("Apply dodge camera motion only in first-person view.")
+                .translation(KEY_PREFIX + "cameraFirstPersonOnly")
                 .define("cameraFirstPersonOnly", true);
+        BUILDER.pop();
+
+        BUILDER.push("controls");
+        ENABLE_DOUBLE_TAP_DODGE = BUILDER
+                .comment("Trigger a dodge by double-tapping a movement key (W/A/S/D) in addition to the dedicated keybind.")
+                .translation(KEY_PREFIX + "enableDoubleTapDodge")
+                .define("enableDoubleTapDodge", false);
+        DOUBLE_TAP_WINDOW_TICKS = BUILDER
+                .comment("Maximum interval in ticks between two key presses for double-tap dodging (1 s = 20 ticks).")
+                .translation(KEY_PREFIX + "doubleTapWindowTicks")
+                .defineInRange("doubleTapWindowTicks", 6, 2, 15);
         BUILDER.pop();
 
         BUILDER.push("ui");
         SHOW_TIME_IN_TICKS = BUILDER
                 .comment("Display time durations in ticks (1 s = 20 ticks) instead of seconds in the config screen.")
+                .translation(KEY_PREFIX + "showTimeInTicks")
                 .define("showTimeInTicks", false);
         BUILDER.pop();
     }

@@ -1,76 +1,67 @@
 package com.entityexep.entitys_dodge.network;
 
+import com.entityexep.entitys_dodge.DodgeRules;
 import com.entityexep.entitys_dodge.EntitysDodge;
 import com.entityexep.entitys_dodge.api.DodgeType;
-import com.entityexep.entitys_dodge.client.ClientDodgeHandler;
 import io.netty.buffer.ByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record DodgeConfirmPayload(
+        int requestId,
+        boolean predicted,
         int dodgeTypeOrdinal,
-        double dirX,
-        double dirY,
-        double dirZ,
-        double power,
-        double upwardLift,
-        boolean onGround,
-        boolean inWater,
-        boolean swimming
+        MotionData motion,
+        int cooldownTicks,
+        DodgeRules.DodgeContext context
 ) implements CustomPacketPayload {
 
     public static final Type<DodgeConfirmPayload> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "dodge_confirm"));
 
-    public static final StreamCodec<ByteBuf, DodgeConfirmPayload> STREAM_CODEC =
-            StreamCodec.of(DodgeConfirmPayload::encode, DodgeConfirmPayload::decode);
+    private static final StreamCodec<ByteBuf, DodgeRules.DodgeContext> CONTEXT_CODEC = StreamCodec.composite(
+            ByteBufCodecs.BOOL, DodgeRules.DodgeContext::onGround,
+            ByteBufCodecs.BOOL, DodgeRules.DodgeContext::inWater,
+            ByteBufCodecs.BOOL, DodgeRules.DodgeContext::swimming,
+            DodgeRules.DodgeContext::new
+    );
 
-    private static void encode(ByteBuf buf, DodgeConfirmPayload payload) {
-        buf.writeInt(payload.dodgeTypeOrdinal());
-        buf.writeDouble(payload.dirX());
-        buf.writeDouble(payload.dirY());
-        buf.writeDouble(payload.dirZ());
-        buf.writeDouble(payload.power());
-        buf.writeDouble(payload.upwardLift());
-        buf.writeBoolean(payload.onGround());
-        buf.writeBoolean(payload.inWater());
-        buf.writeBoolean(payload.swimming());
-    }
-
-    private static DodgeConfirmPayload decode(ByteBuf buf) {
-        return new DodgeConfirmPayload(
-                buf.readInt(),
-                buf.readDouble(),
-                buf.readDouble(),
-                buf.readDouble(),
-                buf.readDouble(),
-                buf.readDouble(),
-                buf.readBoolean(),
-                buf.readBoolean(),
-                buf.readBoolean()
-        );
-    }
+    public static final StreamCodec<ByteBuf, DodgeConfirmPayload> STREAM_CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, DodgeConfirmPayload::requestId,
+            ByteBufCodecs.BOOL, DodgeConfirmPayload::predicted,
+            ByteBufCodecs.VAR_INT, DodgeConfirmPayload::dodgeTypeOrdinal,
+            MotionData.STREAM_CODEC, DodgeConfirmPayload::motion,
+            ByteBufCodecs.VAR_INT, DodgeConfirmPayload::cooldownTicks,
+            CONTEXT_CODEC, DodgeConfirmPayload::context,
+            DodgeConfirmPayload::new
+    );
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
     }
 
-    public static void handleOnClient(DodgeConfirmPayload payload, IPayloadContext context) {
+    public DodgeType dodgeType() {
         DodgeType[] values = DodgeType.values();
-        int idx = Math.clamp(payload.dodgeTypeOrdinal(), 0, values.length - 1);
-        ClientDodgeHandler.startDodge(
-                values[idx],
-                payload.dirX(),
-                payload.dirY(),
-                payload.dirZ(),
-                payload.power(),
-                payload.upwardLift(),
-                payload.onGround(),
-                payload.inWater(),
-                payload.swimming()
+        return values[Math.clamp(dodgeTypeOrdinal, 0, values.length - 1)];
+    }
+
+    public record MotionData(
+            double dirX,
+            double dirY,
+            double dirZ,
+            double power,
+            double upwardLift
+    ) {
+        public static final StreamCodec<ByteBuf, MotionData> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.DOUBLE, MotionData::dirX,
+                ByteBufCodecs.DOUBLE, MotionData::dirY,
+                ByteBufCodecs.DOUBLE, MotionData::dirZ,
+                ByteBufCodecs.DOUBLE, MotionData::power,
+                ByteBufCodecs.DOUBLE, MotionData::upwardLift,
+                MotionData::new
         );
     }
 }

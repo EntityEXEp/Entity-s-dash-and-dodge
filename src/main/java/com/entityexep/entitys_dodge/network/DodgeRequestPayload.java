@@ -2,37 +2,46 @@ package com.entityexep.entitys_dodge.network;
 
 import com.entityexep.entitys_dodge.Config;
 import com.entityexep.entitys_dodge.DodgeAttachments;
+import com.entityexep.entitys_dodge.DodgeAttributes;
 import com.entityexep.entitys_dodge.DodgeEvents;
+import com.entityexep.entitys_dodge.DodgeRules;
 import com.entityexep.entitys_dodge.EntitysDodge;
+import com.entityexep.entitys_dodge.ServerWorldConfig;
 import com.entityexep.entitys_dodge.api.DodgeEvent;
 import com.entityexep.entitys_dodge.api.DodgeType;
 import io.netty.buffer.ByteBuf;
-import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.ParticleTypes;
+import java.util.Optional;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.block.RenderShape;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-public record DodgeRequestPayload(int forward, int strafe) implements CustomPacketPayload {
+public record DodgeRequestPayload(
+        int requestId,
+        int forward,
+        int strafe,
+        float yaw,
+        float pitch,
+        boolean predicted
+) implements CustomPacketPayload {
 
     public static final Type<DodgeRequestPayload> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "dodge_request"));
 
     public static final StreamCodec<ByteBuf, DodgeRequestPayload> STREAM_CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, DodgeRequestPayload::requestId,
             ByteBufCodecs.VAR_INT, DodgeRequestPayload::forward,
             ByteBufCodecs.VAR_INT, DodgeRequestPayload::strafe,
+            ByteBufCodecs.FLOAT, DodgeRequestPayload::yaw,
+            ByteBufCodecs.FLOAT, DodgeRequestPayload::pitch,
+            ByteBufCodecs.BOOL, DodgeRequestPayload::predicted,
             DodgeRequestPayload::new
     );
 
@@ -46,62 +55,103 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
             return;
         }
 
+        Config.Snapshot settings = ServerWorldConfig.getEffectiveSnapshot();
+        DodgeAttributes.applyConfigBaseValues(player, settings);
+
+        if (!Float.isFinite(payload.yaw()) || !Float.isFinite(payload.pitch())) {
+            reject(player, payload.requestId(), null, false);
+            return;
+        }
+
         boolean onGround = player.onGround();
         boolean inWater = player.isInWater();
         boolean swimming = player.isSwimming();
-        int foodLevel = player.getFoodData().getFoodLevel();
-        if (!canPlayerDodge(player, onGround, inWater, foodLevel)) {
+
+        if (!DodgeRules.canDodgeInState(player, settings)
+                || player.getData(DodgeAttachments.COOLDOWN_TICKS) > 0) {
+            reject(player, payload.requestId(), null, true);
             return;
         }
 
         int fwd = Integer.compare(payload.forward(), 0);
         int str = Integer.compare(payload.strafe(), 0);
         if (fwd == 0 && str == 0) {
-            if (Config.BACKSTEP_WHEN_STILL.getAsBoolean()) {
+            if (settings.backstepWhenStill()) {
                 fwd = -1;
             } else {
+                reject(player, payload.requestId(), null, false);
                 return;
             }
         }
 
-        boolean swimDodge = inWater && swimming;
-        Vec3 direction = resolveDodgeDirection(player, fwd, str, swimDodge);
-        if (direction == null) {
+        DodgeType dodgeType = DodgeType.fromInput(fwd, str);
+        DodgeEvent.CanDodge canEvent = new DodgeEvent.CanDodge(player, dodgeType, onGround, inWater, swimming);
+        NeoForge.EVENT_BUS.post(canEvent);
+        if (canEvent.isCanceled()) {
+            reject(player, payload.requestId(), canEvent.getDenyMessage(), true);
             return;
         }
 
-        DodgeType dodgeType = DodgeType.fromInput(fwd, str);
-        double power = computeDodgePower(player, dodgeType, onGround, inWater, foodLevel);
+        boolean swimDodge = inWater && swimming;
+        float safeYaw = Mth.wrapDegrees(payload.yaw());
+        float safePitch = Mth.clamp(payload.pitch(), -90.0F, 90.0F);
+        Vec3 direction = DodgeRules.resolveDodgeDirection(safeYaw, safePitch, fwd, str, swimDodge);
+        if (direction == null) {
+            reject(player, payload.requestId(), null, false);
+            return;
+        }
 
-        int charges = getOrInitCharges(player);
-        boolean infinite = player.isCreative() && Config.INFINITE_STAMINA_IN_CREATIVE.getAsBoolean();
+        double power = DodgeRules.computeDodgePower(player, settings, dodgeType, onGround, inWater);
+        int maxCharges = DodgeRules.computeMaxStaminaCharges(player, settings);
+        int charges = DodgeAttachments.getOrInitStaminaCharges(player, maxCharges);
+        boolean infinite = player.isCreative() && settings.infiniteStaminaInCreative();
         int initialCost = infinite ? 0 : 1;
+        int initialIFrames = DodgeRules.computeIFrameTicks(player, settings);
+        int initialCooldown = DodgeRules.computeCooldownTicks(player, settings);
 
-        DodgeEvent.Pre preEvent = new DodgeEvent.Pre(player, dodgeType, power, initialCost, Config.getIFrameTicks());
+        DodgeEvent.Context preCtx = new DodgeEvent.Context(
+                direction,
+                settings.dodgeUpwardLift(),
+                initialCooldown,
+                onGround,
+                inWater,
+                swimming
+        );
+        DodgeEvent.Pre preEvent = new DodgeEvent.Pre(player, dodgeType, preCtx, power, initialCost, initialIFrames);
         NeoForge.EVENT_BUS.post(preEvent);
         if (preEvent.isCanceled() || preEvent.getPower() <= 0.0) {
+            reject(player, payload.requestId(), null, true);
             return;
         }
 
         int finalCost = infinite ? 0 : Math.max(0, preEvent.getStaminaCost());
         if (finalCost > charges) {
+            reject(player, payload.requestId(), null, true);
             return;
         }
 
-        int finalIFrames = Math.max(0, preEvent.getIFrameTicks());
-        applyDodgeState(player, dodgeType, finalIFrames, charges, finalCost, onGround);
-
+        Vec3 finalDir = preEvent.getDirection();
         double finalPower = preEvent.getPower();
+        double finalLift = preEvent.getUpwardLift();
+        int finalIFrames = Math.max(0, preEvent.getIFrameTicks());
+        int finalCooldown = Math.max(1, preEvent.getCooldownTicks());
+        DodgeRules.DodgeContext motionCtx = new DodgeRules.DodgeContext(onGround, inWater, swimming);
+
+        applyDodgeState(player, settings, dodgeType, finalIFrames, finalCooldown, charges, finalCost);
+        DodgeRules.applyDodgeMotion(player, finalDir, finalPower, finalLift, settings, motionCtx);
+
+        if (!player.isCreative() && settings.dodgeExhaustion() > 0.0) {
+            player.causeFoodExhaustion((float) settings.dodgeExhaustion());
+        }
+
+        DodgeEvents.syncStamina(player, false);
         PacketDistributor.sendToPlayer(player, new DodgeConfirmPayload(
+                payload.requestId(),
+                payload.predicted(),
                 dodgeType.ordinal(),
-                direction.x,
-                direction.y,
-                direction.z,
-                finalPower,
-                Config.DODGE_UPWARD_LIFT.get(),
-                onGround,
-                inWater,
-                swimming
+                new DodgeConfirmPayload.MotionData(finalDir.x, finalDir.y, finalDir.z, finalPower, finalLift),
+                finalCooldown,
+                motionCtx
         ));
         PacketDistributor.sendToPlayersTrackingEntity(player, new DodgeAnimSyncPayload(
                 player.getId(),
@@ -109,166 +159,51 @@ public record DodgeRequestPayload(int forward, int strafe) implements CustomPack
                 swimDodge
         ));
 
-        spawnDodgeFeedback(player, dodgeType, onGround, inWater);
-        NeoForge.EVENT_BUS.post(new DodgeEvent.Post(player, dodgeType, finalPower, finalCost));
+        DodgeEvents.spawnDodgeFeedback(player, dodgeType, onGround, inWater);
+
+        DodgeEvent.Context postCtx = new DodgeEvent.Context(
+                finalDir,
+                finalLift,
+                finalCooldown,
+                onGround,
+                inWater,
+                swimming
+        );
+        NeoForge.EVENT_BUS.post(new DodgeEvent.Post(player, dodgeType, postCtx, finalPower, finalCost, finalIFrames));
     }
 
-    private static boolean canPlayerDodge(ServerPlayer player, boolean onGround, boolean inWater, int foodLevel) {
-        if (!player.isAlive()
-                || player.isSpectator()
-                || player.isPassenger()
-                || player.isSleeping()
-                || player.getAbilities().flying
-                || player.isFallFlying()
-                || player.onClimbable()
-                || player.isInLava()) {
-            return false;
+    private static void reject(ServerPlayer player, int requestId, Component denyMessage, boolean resyncStamina) {
+        if (resyncStamina) {
+            DodgeEvents.syncStamina(player, false);
         }
-        if (inWater) {
-            if (!Config.ALLOW_IN_WATER.getAsBoolean()) {
-                return false;
-            }
-        } else if (!onGround && !Config.ALLOW_IN_AIR.getAsBoolean()) {
-            return false;
-        }
-        if (player.getData(DodgeAttachments.COOLDOWN_TICKS) > 0) {
-            return false;
-        }
-        return player.isCreative()
-                || !Config.ENABLE_HUNGER_PENALTY.getAsBoolean()
-                || foodLevel > Config.BLOCK_DODGE_HUNGER_THRESHOLD.get();
-    }
-
-    private static Vec3 resolveDodgeDirection(ServerPlayer player, int fwd, int str, boolean use3DSwim) {
-        float yawRad = player.getYRot() * Mth.DEG_TO_RAD;
-        double sin = Mth.sin(yawRad);
-        double cos = Mth.cos(yawRad);
-
-        if (use3DSwim) {
-            Vec3 look = player.getLookAngle();
-            Vec3 combined = look.scale(fwd).add(cos * str, 0.0, sin * str);
-            if (combined.lengthSqr() < 1.0E-6) {
-                return null;
-            }
-            return combined.normalize();
-        }
-
-        double dirX = str * cos - fwd * sin;
-        double dirZ = fwd * cos + str * sin;
-
-        Vec3 horiz = new Vec3(dirX, 0.0, dirZ);
-        if (horiz.lengthSqr() < 1.0E-6) {
-            return null;
-        }
-        return horiz.normalize();
-    }
-
-    private static double computeDodgePower(
-            ServerPlayer player,
-            DodgeType dodgeType,
-            boolean onGround,
-            boolean inWater,
-            int foodLevel
-    ) {
-        double power = Config.DODGE_POWER.get();
-        if (dodgeType.isForwardRoll()) {
-            power *= Config.ROLL_FORWARD_MULTIPLIER.get();
-        }
-        if (inWater) {
-            power *= Config.WATER_DODGE_MULTIPLIER.get();
-        } else if (!onGround) {
-            power *= Config.AIR_DODGE_MULTIPLIER.get();
-        }
-        if (!player.isCreative()
-                && Config.ENABLE_HUNGER_PENALTY.getAsBoolean()
-                && foodLevel <= Config.WEAK_DODGE_HUNGER_THRESHOLD.get()) {
-            power *= Config.WEAK_DODGE_MULTIPLIER.get();
-        }
-        if (Config.ENABLE_ARMOR_WEIGHT.getAsBoolean()) {
-            power *= 1.0 - DodgeEvents.getArmorFactor(player) * Config.ARMOR_POWER_PENALTY_MAX.get();
-        }
-        return power;
-    }
-
-    private static int getOrInitCharges(ServerPlayer player) {
-        int charges = player.getData(DodgeAttachments.STAMINA_CHARGES);
-        if (charges < 0) {
-            charges = Config.MAX_STAMINA_CHARGES.get();
-            player.setData(DodgeAttachments.STAMINA_CHARGES, charges);
-        }
-        return charges;
+        PacketDistributor.sendToPlayer(player, new DodgeRejectPayload(requestId, Optional.ofNullable(denyMessage)));
     }
 
     private static void applyDodgeState(
             ServerPlayer player,
+            Config.Snapshot settings,
             DodgeType dodgeType,
             int iFrameTicks,
+            int cooldownTicks,
             int charges,
-            int finalCost,
-            boolean onGround
+            int finalCost
     ) {
-        if (onGround) {
-            player.resetFallDistance();
-        }
-
-        player.setData(DodgeAttachments.COOLDOWN_TICKS, Config.getCooldownTicks());
+        int activeTicks = dodgeType.isForwardRoll() ? 14 : 10;
+        player.setData(DodgeAttachments.COOLDOWN_TICKS, cooldownTicks);
         player.setData(DodgeAttachments.IFRAME_TICKS, iFrameTicks);
+        player.setData(DodgeAttachments.ACTIVE_DODGE_TICKS, activeTicks);
         player.setData(DodgeAttachments.LAST_DODGE_TYPE, dodgeType.name());
         player.setData(DodgeAttachments.PERFECT_DODGE_TRIGGERED, false);
+        DodgeEvents.recordCooldownMax(player, cooldownTicks);
 
         if (finalCost > 0) {
-            int maxCharges = Config.MAX_STAMINA_CHARGES.get();
+            int maxCharges = DodgeRules.computeMaxStaminaCharges(player, settings);
             int nextCharges = Math.max(0, charges - finalCost);
             player.setData(DodgeAttachments.STAMINA_CHARGES, nextCharges);
-            if (Config.RESET_REGEN_ON_DODGE.getAsBoolean() || charges >= maxCharges) {
+            if (settings.resetRegenOnDodge() || charges >= maxCharges) {
                 player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
             }
-            player.setData(DodgeAttachments.STAMINA_DELAY_TICKS, Config.getStaminaRegenDelayTicks());
-        }
-        DodgeEvents.syncStamina(player);
-    }
-
-    private static void spawnDodgeFeedback(
-            ServerPlayer player,
-            DodgeType dodgeType,
-            boolean onGround,
-            boolean inWater
-    ) {
-        if (!(player.level() instanceof ServerLevel level)) {
-            return;
-        }
-
-        if (inWater) {
-            float pitch = dodgeType.isForwardRoll() ? 1.05F : 1.25F;
-            level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                    SoundEvents.GENERIC_SWIM, SoundSource.PLAYERS, 0.65F, pitch);
-            level.sendParticles(ParticleTypes.BUBBLE,
-                    player.getX(), player.getY() + 0.5, player.getZ(),
-                    12, 0.30, 0.25, 0.30, 0.06);
-            level.sendParticles(ParticleTypes.SPLASH,
-                    player.getX(), player.getY() + 0.6, player.getZ(),
-                    6, 0.25, 0.15, 0.25, 0.05);
-            return;
-        }
-
-        float pitch = dodgeType.isForwardRoll() ? 1.15F : 1.38F;
-        level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.50F, pitch);
-
-        if (onGround) {
-            BlockState groundState = level.getBlockState(player.getOnPos());
-            if (!groundState.isAir() && groundState.getRenderShape() != RenderShape.INVISIBLE) {
-                level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, groundState),
-                        player.getX(), player.getY() + 0.05, player.getZ(),
-                        10, 0.22, 0.05, 0.22, 0.12);
-            }
-            level.sendParticles(ParticleTypes.POOF,
-                    player.getX(), player.getY() + 0.1, player.getZ(),
-                    3, 0.18, 0.05, 0.18, 0.02);
-        } else {
-            level.sendParticles(ParticleTypes.POOF,
-                    player.getX(), player.getY() + 0.1, player.getZ(),
-                    4, 0.20, 0.08, 0.20, 0.02);
+            player.setData(DodgeAttachments.STAMINA_DELAY_TICKS, settings.getStaminaRegenDelayTicks());
         }
     }
 }

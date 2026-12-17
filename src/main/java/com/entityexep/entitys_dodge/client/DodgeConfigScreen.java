@@ -2,12 +2,15 @@ package com.entityexep.entitys_dodge.client;
 
 import com.entityexep.entitys_dodge.Config;
 import com.entityexep.entitys_dodge.DodgeEvents;
+import com.entityexep.entitys_dodge.EntitysDodge;
+import com.entityexep.entitys_dodge.ServerWorldConfig;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -22,6 +25,7 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,6 +34,9 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 public class DodgeConfigScreen extends Screen {
+    private static final String CONFIG_KEY_PREFIX = EntitysDodge.MODID + ".configuration.";
+    private static final String SCREEN_KEY_PREFIX = EntitysDodge.MODID + ".config_screen.";
+
     private static final int HEADER_HEIGHT = 56;
     private static final int FOOTER_HEIGHT = 36;
     private static final int ITEM_HEIGHT = 25;
@@ -37,12 +44,19 @@ public class DodgeConfigScreen extends Screen {
     private static final int CONTROL_WIDTH = 130;
     private static final int RESET_WIDTH = 20;
 
+    private static final List<GameplaySection> GAMEPLAY_SECTIONS = createGameplaySections();
+
     private final Screen parent;
     private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, HEADER_HEIGHT, FOOTER_HEIGHT);
-    private final Map<ModConfigSpec.ConfigValue<?>, Object> pendingValues = new LinkedHashMap<>();
+    private final Map<ModConfigSpec.ConfigValue<?>, Object> pendingCommonValues = new LinkedHashMap<>();
+    private final Map<ModConfigSpec.ConfigValue<?>, Object> pendingWorldValues = new LinkedHashMap<>();
+    private final Map<ModConfigSpec.ConfigValue<?>, Object> pendingClientValues = new LinkedHashMap<>();
 
     private Tab activeTab = Tab.GAMEPLAY;
     private boolean showTimeInTicks;
+    private boolean pendingWorldOverride;
+    private boolean worldDraftInitialized;
+    private boolean hasInvalidHex;
 
     private ConfigList list;
     private Button gameplayTabButton;
@@ -53,19 +67,39 @@ public class DodgeConfigScreen extends Screen {
     private Button doneButton;
 
     public DodgeConfigScreen(Screen parent) {
-        super(Component.translatable("entitys_dodge.configuration.title"));
+        super(Component.translatable(CONFIG_KEY_PREFIX + "title"));
         this.parent = parent;
         this.showTimeInTicks = ClientConfig.SHOW_TIME_IN_TICKS.getAsBoolean();
         loadCurrentValues();
     }
 
     private void loadCurrentValues() {
-        pendingValues.clear();
-        for (ModConfigSpec.ConfigValue<?> val : getGameplayConfigValues()) {
-            pendingValues.put(val, val.get());
+        pendingCommonValues.clear();
+        pendingWorldValues.clear();
+        pendingClientValues.clear();
+
+        boolean editable = isGameplayEditable();
+        boolean worldContext = hasWorldOverrideContext();
+        this.pendingWorldOverride = worldContext && ServerWorldConfig.isOverrideEnabled();
+        this.worldDraftInitialized = this.pendingWorldOverride;
+
+        Config.Snapshot remoteSnapshot = ClientStaminaData.getServerConfig();
+        for (GameplaySection section : GAMEPLAY_SECTIONS) {
+            for (GameplayField field : section.fields()) {
+                Object commonVal = editable
+                        ? field.commonValue().get()
+                        : field.snapshotGetter().apply(remoteSnapshot);
+                pendingCommonValues.put(field.commonValue(), commonVal);
+
+                Object worldVal = worldContext && ServerWorldConfig.SPEC.isLoaded()
+                        ? field.worldValue().get()
+                        : commonVal;
+                pendingWorldValues.put(field.worldValue(), worldVal);
+            }
         }
-        for (ModConfigSpec.ConfigValue<?> val : getHudConfigValues()) {
-            pendingValues.put(val, val.get());
+
+        for (ModConfigSpec.ConfigValue<?> val : getClientConfigValues()) {
+            pendingClientValues.put(val, val.get());
         }
     }
 
@@ -80,39 +114,40 @@ public class DodgeConfigScreen extends Screen {
         ));
 
         this.gameplayTabButton = this.addRenderableWidget(
-                Button.builder(Component.translatable("entitys_dodge.config_screen.tab.gameplay"), btn -> switchTab(Tab.GAMEPLAY))
+                Button.builder(Component.translatable(SCREEN_KEY_PREFIX + "tab.gameplay"), btn -> switchTab(Tab.GAMEPLAY))
                         .bounds(0, 0, 118, 20)
                         .build()
         );
         this.hudTabButton = this.addRenderableWidget(
-                Button.builder(Component.translatable("entitys_dodge.config_screen.tab.hud"), btn -> switchTab(Tab.HUD))
+                Button.builder(Component.translatable(SCREEN_KEY_PREFIX + "tab.hud"), btn -> switchTab(Tab.HUD))
                         .bounds(0, 0, 104, 20)
                         .build()
         );
         this.unitToggleButton = this.addRenderableWidget(
                 Button.builder(getUnitsButtonLabel(), btn -> toggleTimeUnits())
                         .bounds(0, 0, 96, 20)
-                        .tooltip(Tooltip.create(Component.translatable("entitys_dodge.config_screen.units.tooltip")))
+                        .tooltip(Tooltip.create(Component.translatable(SCREEN_KEY_PREFIX + "units.tooltip")))
                         .build()
         );
 
         this.resetTabButton = this.addRenderableWidget(
-                Button.builder(Component.translatable("entitys_dodge.config_screen.reset_tab"), btn -> resetActiveTab())
+                Button.builder(Component.translatable(SCREEN_KEY_PREFIX + "reset_tab"), btn -> resetActiveTab())
                         .bounds(0, 0, 96, 20)
                         .build()
         );
         this.cancelButton = this.addRenderableWidget(
-                Button.builder(Component.translatable("entitys_dodge.config_screen.cancel"), btn -> onClose())
+                Button.builder(Component.translatable(SCREEN_KEY_PREFIX + "cancel"), btn -> onClose())
                         .bounds(0, 0, 96, 20)
                         .build()
         );
         this.doneButton = this.addRenderableWidget(
-                Button.builder(Component.translatable("entitys_dodge.config_screen.save_done"), btn -> saveAndClose())
+                Button.builder(Component.translatable(SCREEN_KEY_PREFIX + "save_done"), btn -> saveAndClose())
                         .bounds(0, 0, 106, 20)
                         .build()
         );
 
         updateHeaderState();
+        updateDoneButtonState();
         rebuildEntries(false);
         repositionElements();
     }
@@ -159,6 +194,10 @@ public class DodgeConfigScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawCenteredString(this.font, this.title, this.width / 2, 9, 0xFFFFFF);
+        if (this.hasInvalidHex) {
+            Component warning = Component.translatable(SCREEN_KEY_PREFIX + "invalid_hex").withStyle(ChatFormatting.RED);
+            graphics.drawCenteredString(this.font, warning, this.width / 2, this.height - 40, 0xFFFFFF);
+        }
     }
 
     @Override
@@ -199,10 +238,16 @@ public class DodgeConfigScreen extends Screen {
         }
     }
 
+    private void updateDoneButtonState() {
+        if (this.doneButton != null) {
+            this.doneButton.active = !this.hasInvalidHex;
+        }
+    }
+
     private Component getUnitsButtonLabel() {
         return Component.translatable(this.showTimeInTicks
-                ? "entitys_dodge.config_screen.units.ticks"
-                : "entitys_dodge.config_screen.units.seconds");
+                ? SCREEN_KEY_PREFIX + "units.ticks"
+                : SCREEN_KEY_PREFIX + "units.seconds");
     }
 
     private boolean isGameplayEditable() {
@@ -210,28 +255,98 @@ public class DodgeConfigScreen extends Screen {
         return mc.level == null || ServerLifecycleHooks.getCurrentServer() != null;
     }
 
+    private boolean hasWorldOverrideContext() {
+        Minecraft mc = this.minecraft != null ? this.minecraft : Minecraft.getInstance();
+        return mc.level != null
+                && ServerLifecycleHooks.getCurrentServer() != null
+                && ServerWorldConfig.SPEC.isLoaded();
+    }
+
+    private Map<ModConfigSpec.ConfigValue<?>, Object> activeGameplayDraft() {
+        return (hasWorldOverrideContext() && this.pendingWorldOverride)
+                ? this.pendingWorldValues
+                : this.pendingCommonValues;
+    }
+
+    private ModConfigSpec.ConfigValue<?> activeGameplaySpecValue(GameplayField field) {
+        return (hasWorldOverrideContext() && this.pendingWorldOverride)
+                ? field.worldValue()
+                : field.commonValue();
+    }
+
+    private void toggleWorldOverride(boolean enabled) {
+        if (this.pendingWorldOverride == enabled) {
+            return;
+        }
+        if (enabled && !this.worldDraftInitialized) {
+            for (GameplaySection section : GAMEPLAY_SECTIONS) {
+                for (GameplayField field : section.fields()) {
+                    Object commonVal = this.pendingCommonValues.get(field.commonValue());
+                    if (commonVal != null) {
+                        this.pendingWorldValues.put(field.worldValue(), commonVal);
+                    }
+                }
+            }
+            this.worldDraftInitialized = true;
+        }
+        this.pendingWorldOverride = enabled;
+        rebuildEntries(true);
+    }
+
     private void resetActiveTab() {
-        List<ModConfigSpec.ConfigValue<?>> targets = this.activeTab == Tab.GAMEPLAY
-                ? getGameplayConfigValues()
-                : getHudConfigValues();
-        for (ModConfigSpec.ConfigValue<?> val : targets) {
-            resetToDefault(val, pendingValues);
+        if (this.activeTab == Tab.GAMEPLAY) {
+            if (!isGameplayEditable()) {
+                return;
+            }
+            Map<ModConfigSpec.ConfigValue<?>, Object> draft = activeGameplayDraft();
+            for (GameplaySection section : GAMEPLAY_SECTIONS) {
+                for (GameplayField field : section.fields()) {
+                    ModConfigSpec.ConfigValue<?> target = activeGameplaySpecValue(field);
+                    draft.put(target, target.getDefault());
+                }
+            }
+        } else {
+            for (ModConfigSpec.ConfigValue<?> val : getClientConfigValues()) {
+                this.pendingClientValues.put(val, val.getDefault());
+            }
+            this.hasInvalidHex = false;
+            updateDoneButtonState();
         }
         rebuildEntries(true);
     }
 
     private void saveAndClose() {
+        if (this.hasInvalidHex) {
+            return;
+        }
+
         ClientConfig.SHOW_TIME_IN_TICKS.set(this.showTimeInTicks);
-        for (ModConfigSpec.ConfigValue<?> val : getHudConfigValues()) {
-            setConfigValue(val, pendingValues.get(val));
+        for (ModConfigSpec.ConfigValue<?> val : getClientConfigValues()) {
+            applyConfigValue(val, this.pendingClientValues.get(val));
         }
         ClientConfig.SPEC.save();
 
         if (isGameplayEditable()) {
-            for (ModConfigSpec.ConfigValue<?> val : getGameplayConfigValues()) {
-                setConfigValue(val, pendingValues.get(val));
+            saveGameplayConfigs();
+        }
+
+        onClose();
+    }
+
+    private void saveGameplayConfigs() {
+        boolean worldContext = hasWorldOverrideContext();
+        if (worldContext) {
+            ServerWorldConfig.OVERRIDE_COMMON_CONFIG.set(this.pendingWorldOverride);
+            if (this.pendingWorldOverride) {
+                for (GameplaySection section : GAMEPLAY_SECTIONS) {
+                    for (GameplayField field : section.fields()) {
+                        applyConfigValue(field.worldValue(), this.pendingWorldValues.get(field.worldValue()));
+                    }
+                }
+            } else {
+                saveCommonFields();
             }
-            Config.SPEC.save();
+            ServerWorldConfig.SPEC.save();
 
             MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
             if (server != null && !server.isStopped()) {
@@ -242,9 +357,18 @@ public class DodgeConfigScreen extends Screen {
                     }
                 });
             }
+        } else {
+            saveCommonFields();
         }
+    }
 
-        onClose();
+    private void saveCommonFields() {
+        for (GameplaySection section : GAMEPLAY_SECTIONS) {
+            for (GameplayField field : section.fields()) {
+                applyConfigValue(field.commonValue(), this.pendingCommonValues.get(field.commonValue()));
+            }
+        }
+        Config.SPEC.save();
     }
 
     private void rebuildEntries(boolean preserveScroll) {
@@ -270,194 +394,242 @@ public class DodgeConfigScreen extends Screen {
     private void buildGameplayEntries() {
         boolean editable = isGameplayEditable();
         if (!editable) {
+            String noticeKey = ClientStaminaData.isWorldOverrideActive()
+                    ? SCREEN_KEY_PREFIX + "multiplayer_world_notice"
+                    : SCREEN_KEY_PREFIX + "multiplayer_notice";
             this.list.addItem(new SectionEntry(
-                    Component.translatable("entitys_dodge.config_screen.multiplayer_notice").withStyle(ChatFormatting.GOLD)
+                    Component.translatable(noticeKey).withStyle(ChatFormatting.GOLD)
             ));
+        } else if (hasWorldOverrideContext()) {
+            addWorldOverrideToggle();
         }
 
-        this.list.addItem(new SectionEntry(
-                Component.translatable("entitys_dodge.configuration.dodge").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
-        ));
-        addDoubleOption("dodgePower", Config.DODGE_POWER, 0.2, 3.0, 0.05, editable);
-        addDoubleOption("rollForwardMultiplier", Config.ROLL_FORWARD_MULTIPLIER, 0.5, 2.0, 0.05, editable);
-        addDoubleOption("dodgeUpwardLift", Config.DODGE_UPWARD_LIFT, 0.0, 1.0, 0.02, editable);
-        addTimeOption("cooldownSeconds", Config.COOLDOWN_SECONDS, 0.05, 10.0, editable);
-        addBooleanOption("allowInAir", Config.ALLOW_IN_AIR, editable);
-        addDoubleOption("airDodgeMultiplier", Config.AIR_DODGE_MULTIPLIER, 0.1, 2.0, 0.05, editable);
-        addBooleanOption("allowInWater", Config.ALLOW_IN_WATER, editable);
-        addDoubleOption("waterDodgeMultiplier", Config.WATER_DODGE_MULTIPLIER, 0.1, 2.0, 0.05, editable);
-        addBooleanOption("backstepWhenStill", Config.BACKSTEP_WHEN_STILL, editable);
+        Map<ModConfigSpec.ConfigValue<?>, Object> draft = activeGameplayDraft();
+        for (GameplaySection section : GAMEPLAY_SECTIONS) {
+            this.list.addItem(new SectionEntry(
+                    Component.translatable(CONFIG_KEY_PREFIX + section.key())
+                            .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
+            ));
+            for (GameplayField field : section.fields()) {
+                addGameplayFieldEntry(field, activeGameplaySpecValue(field), draft, editable);
+            }
+        }
+    }
 
-        this.list.addItem(new SectionEntry(
-                Component.translatable("entitys_dodge.configuration.stamina").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
-        ));
-        addIntOption("maxStaminaCharges", Config.MAX_STAMINA_CHARGES, 1, 10, editable);
-        addTimeOption("staminaRegenSeconds", Config.STAMINA_REGEN_SECONDS, 0.25, 15.0, editable);
-        addTimeOption("staminaRegenDelaySeconds", Config.STAMINA_REGEN_DELAY_SECONDS, 0.0, 5.0, editable);
-        addBooleanOption("resetRegenOnDodge", Config.RESET_REGEN_ON_DODGE, editable);
-        addBooleanOption("infiniteStaminaInCreative", Config.INFINITE_STAMINA_IN_CREATIVE, editable);
+    private void addWorldOverrideToggle() {
+        Component label = Component.translatable(SCREEN_KEY_PREFIX + "world_override.label");
+        Component tooltip = Component.translatable(SCREEN_KEY_PREFIX + "world_override.tooltip");
 
-        this.list.addItem(new SectionEntry(
-                Component.translatable("entitys_dodge.configuration.survival").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
-        ));
-        addBooleanOption("enableHungerPenalty", Config.ENABLE_HUNGER_PENALTY, editable);
-        addIntOption("weakDodgeHungerThreshold", Config.WEAK_DODGE_HUNGER_THRESHOLD, 0, 20, editable);
-        addDoubleOption("weakDodgeMultiplier", Config.WEAK_DODGE_MULTIPLIER, 0.1, 1.0, 0.05, editable);
-        addIntOption("blockDodgeHungerThreshold", Config.BLOCK_DODGE_HUNGER_THRESHOLD, 0, 20, editable);
-        addBooleanOption("enableArmorWeight", Config.ENABLE_ARMOR_WEIGHT, editable);
-        addDoubleOption("armorPowerPenaltyMax", Config.ARMOR_POWER_PENALTY_MAX, 0.0, 0.75, 0.01, editable);
-        addDoubleOption("armorRegenPenaltyMax", Config.ARMOR_REGEN_PENALTY_MAX, 0.0, 2.0, 0.05, editable);
+        CycleButton<Boolean> button = CycleButton.onOffBuilder(this.pendingWorldOverride)
+                .displayOnlyValue()
+                .create(0, 0, CONTROL_WIDTH, 20, label, (btn, value) -> toggleWorldOverride(value));
 
-        this.list.addItem(new SectionEntry(
-                Component.translatable("entitys_dodge.configuration.perfect_dodge").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
+        this.list.addItem(new OptionEntry(
+                new OptionDescriptor(
+                        label,
+                        tooltip,
+                        button,
+                        ServerWorldConfig.OVERRIDE_COMMON_CONFIG,
+                        null,
+                        true,
+                        () -> {
+                            button.setValue(false);
+                            toggleWorldOverride(false);
+                        }
+                ),
+                () -> this.pendingWorldOverride
         ));
-        addTimeOption("iFrameSeconds", Config.IFRAME_SECONDS, 0.0, 2.0, editable);
-        addBooleanOption("enablePerfectDodge", Config.ENABLE_PERFECT_DODGE, editable);
-        addIntOption("perfectDodgeStaminaRefund", Config.PERFECT_DODGE_STAMINA_REFUND, 0, 10, editable);
-        addTimeOption("perfectDodgeSpeedSeconds", Config.PERFECT_DODGE_SPEED_SECONDS, 0.0, 10.0, editable);
+    }
+
+    private void addGameplayFieldEntry(
+            GameplayField field,
+            ModConfigSpec.ConfigValue<?> specValue,
+            Map<ModConfigSpec.ConfigValue<?>, Object> draft,
+            boolean editable
+    ) {
+        switch (field.kind()) {
+            case BOOLEAN -> addBooleanOption(field.key(), specValue, draft, editable);
+            case INT -> addIntOption(field.key(), specValue, draft, editable);
+            case DOUBLE -> addDoubleOption(field.key(), specValue, field.step(), draft, editable);
+            case TIME -> addTimeOption(field.key(), specValue, draft, editable);
+        }
     }
 
     private void buildHudEntries() {
         this.list.addItem(new SectionEntry(
-                Component.translatable("entitys_dodge.configuration.hud").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
+                Component.translatable(CONFIG_KEY_PREFIX + "hud").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
         ));
-        addBooleanOption("showStaminaHud", ClientConfig.SHOW_STAMINA_HUD, true);
-        addBooleanOption("hideHudWhenFull", ClientConfig.HIDE_HUD_WHEN_FULL, true);
-        addEnumOption("hudPosition", ClientConfig.HUD_POSITION, ClientConfig.HudPosition.values(), true);
+        addBooleanOption("showStaminaHud", ClientConfig.SHOW_STAMINA_HUD, this.pendingClientValues, true);
+        addBooleanOption("hideHudWhenFull", ClientConfig.HIDE_HUD_WHEN_FULL, this.pendingClientValues, true);
+        addBooleanOption("showCooldownIndicator", ClientConfig.SHOW_COOLDOWN_INDICATOR, this.pendingClientValues, true);
+        addBooleanOption("showPerfectDodgeFlash", ClientConfig.SHOW_PERFECT_DODGE_FLASH, this.pendingClientValues, true);
+        addEnumOption("hudPosition", ClientConfig.HUD_POSITION, ClientConfig.HudPosition.values());
         addTextOption("textureName", ClientConfig.TEXTURE_NAME, 64, false);
-        addBooleanOption("tintTexture", ClientConfig.TINT_TEXTURE, true);
-        addEnumOption("arrowTheme", ClientConfig.ARROW_THEME, ClientConfig.ArrowTheme.values(), true);
+        addBooleanOption("tintTexture", ClientConfig.TINT_TEXTURE, this.pendingClientValues, true);
+        addEnumOption("arrowTheme", ClientConfig.ARROW_THEME, ClientConfig.ArrowTheme.values());
         addTextOption("customColorHex", ClientConfig.CUSTOM_COLOR_HEX, 7, true);
-        addIntOption("arrowSize", ClientConfig.ARROW_SIZE, 0, 32, true);
-        addIntOption("arrowSpacing", ClientConfig.ARROW_SPACING, -8, 16, true);
-        addDoubleOption("hudOpacity", ClientConfig.HUD_OPACITY, 0.2, 1.0, 0.05, true);
-        addIntOption("hudOffsetX", ClientConfig.HUD_OFFSET_X, -300, 300, true);
-        addIntOption("hudOffsetY", ClientConfig.HUD_OFFSET_Y, -300, 300, true);
+        addIntOption("arrowSize", ClientConfig.ARROW_SIZE, this.pendingClientValues, true);
+        addIntOption("arrowSpacing", ClientConfig.ARROW_SPACING, this.pendingClientValues, true);
+        addDoubleOption("hudOpacity", ClientConfig.HUD_OPACITY, 0.05, this.pendingClientValues, true);
+        addIntOption("hudOffsetX", ClientConfig.HUD_OFFSET_X, this.pendingClientValues, true);
+        addIntOption("hudOffsetY", ClientConfig.HUD_OFFSET_Y, this.pendingClientValues, true);
 
         this.list.addItem(new SectionEntry(
-                Component.translatable("entitys_dodge.configuration.camera").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
+                Component.translatable(CONFIG_KEY_PREFIX + "camera").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
         ));
-        addEnumOption("cameraMode", ClientConfig.CAMERA_MODE, ClientConfig.CameraMode.values(), true);
-        addBooleanOption("cameraFirstPersonOnly", ClientConfig.CAMERA_FIRST_PERSON_ONLY, true);
+        addEnumOption("cameraMode", ClientConfig.CAMERA_MODE, ClientConfig.CameraMode.values());
+        addBooleanOption("cameraFirstPersonOnly", ClientConfig.CAMERA_FIRST_PERSON_ONLY, this.pendingClientValues, true);
+
+        this.list.addItem(new SectionEntry(
+                Component.translatable(CONFIG_KEY_PREFIX + "controls").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
+        ));
+        addBooleanOption("enableDoubleTapDodge", ClientConfig.ENABLE_DOUBLE_TAP_DODGE, this.pendingClientValues, true);
+        addIntOption("doubleTapWindowTicks", ClientConfig.DOUBLE_TAP_WINDOW_TICKS, this.pendingClientValues, true);
     }
 
-    private void addBooleanOption(String key, ModConfigSpec.BooleanValue configValue, boolean editable) {
-        Component label = Component.translatable("entitys_dodge.configuration." + key);
-        boolean current = getBoolean(configValue);
+    private void addBooleanOption(
+            String key,
+            ModConfigSpec.ConfigValue<?> configValue,
+            Map<ModConfigSpec.ConfigValue<?>, Object> draft,
+            boolean editable
+    ) {
+        Component label = Component.translatable(CONFIG_KEY_PREFIX + key);
+        boolean current = readBoolean(draft, configValue);
         boolean def = Boolean.TRUE.equals(configValue.getDefault());
 
         CycleButton<Boolean> button = CycleButton.onOffBuilder(current)
                 .displayOnlyValue()
-                .create(0, 0, CONTROL_WIDTH, 20, label, (btn, value) -> pendingValues.put(configValue, value));
+                .create(0, 0, CONTROL_WIDTH, 20, label, (btn, value) -> draft.put(configValue, value));
         button.active = editable;
 
         this.list.addItem(new OptionEntry(
-                label,
-                buildTooltip(configValue, formatBoolean(def)),
-                button,
-                configValue,
-                editable,
-                () -> {
-                    boolean val = getBoolean(configValue);
-                    button.setValue(val);
-                }
+                new OptionDescriptor(
+                        label,
+                        buildTooltip(key, configValue, formatBoolean(def)),
+                        button,
+                        configValue,
+                        formatBoolean(def),
+                        editable,
+                        () -> button.setValue(readBoolean(draft, configValue))
+                ),
+                () -> draft.get(configValue)
         ));
     }
 
     private <E extends Enum<E>> void addEnumOption(
             String key,
             ModConfigSpec.EnumValue<E> configValue,
-            E[] values,
-            boolean editable
+            E[] values
     ) {
-        Component label = Component.translatable("entitys_dodge.configuration." + key);
-        E current = getEnum(configValue, values);
+        Component label = Component.translatable(CONFIG_KEY_PREFIX + key);
+        E current = readEnum(this.pendingClientValues, configValue, values);
         E def = configValue.getDefault();
 
         CycleButton<E> button = CycleButton.<E>builder(DodgeConfigScreen::formatEnumComponent)
                 .withValues(values)
                 .withInitialValue(current)
                 .displayOnlyValue()
-                .create(0, 0, CONTROL_WIDTH, 20, label, (btn, value) -> pendingValues.put(configValue, value));
-        button.active = editable;
+                .create(0, 0, CONTROL_WIDTH, 20, label, (btn, value) -> this.pendingClientValues.put(configValue, value));
 
+        String defText = formatEnumComponent(def).getString();
         this.list.addItem(new OptionEntry(
-                label,
-                buildTooltip(configValue, formatEnumComponent(def).getString()),
-                button,
-                configValue,
-                editable,
-                () -> button.setValue(getEnum(configValue, values))
+                new OptionDescriptor(
+                        label,
+                        buildTooltip(key, configValue, defText),
+                        button,
+                        configValue,
+                        defText,
+                        true,
+                        () -> button.setValue(readEnum(this.pendingClientValues, configValue, values))
+                ),
+                () -> this.pendingClientValues.get(configValue)
         ));
     }
 
     private void addIntOption(
             String key,
-            ModConfigSpec.IntValue configValue,
-            int min,
-            int max,
+            ModConfigSpec.ConfigValue<?> configValue,
+            Map<ModConfigSpec.ConfigValue<?>, Object> draft,
             boolean editable
     ) {
-        Component label = Component.translatable("entitys_dodge.configuration." + key);
-        int def = configValue.getDefault();
+        Component label = Component.translatable(CONFIG_KEY_PREFIX + key);
+        int min = getMinInt(configValue, 0);
+        int max = getMaxInt(configValue, 100);
+        int def = configValue.getDefault() instanceof Number n ? n.intValue() : min;
 
-        IntSlider slider = new IntSlider(configValue, min, max);
+        IntSlider slider = new IntSlider(configValue, draft, min, max);
         slider.active = editable;
 
         this.list.addItem(new OptionEntry(
-                label,
-                buildTooltip(configValue, Integer.toString(def)),
-                slider,
-                configValue,
-                editable,
-                slider::syncFromDraft
+                new OptionDescriptor(
+                        label,
+                        buildTooltip(key, configValue, Integer.toString(def)),
+                        slider,
+                        configValue,
+                        Integer.toString(def),
+                        editable,
+                        slider::syncFromDraft
+                ),
+                () -> draft.get(configValue)
         ));
     }
 
     private void addDoubleOption(
             String key,
-            ModConfigSpec.DoubleValue configValue,
-            double min,
-            double max,
+            ModConfigSpec.ConfigValue<?> configValue,
             double step,
+            Map<ModConfigSpec.ConfigValue<?>, Object> draft,
             boolean editable
     ) {
-        Component label = Component.translatable("entitys_dodge.configuration." + key);
-        double def = configValue.getDefault();
+        Component label = Component.translatable(CONFIG_KEY_PREFIX + key);
+        double min = getMinDouble(configValue, 0.0);
+        double max = getMaxDouble(configValue, 10.0);
+        double def = configValue.getDefault() instanceof Number n ? n.doubleValue() : min;
 
-        DoubleSlider slider = new DoubleSlider(configValue, min, max, step);
+        DoubleSlider slider = new DoubleSlider(configValue, draft, min, max, step);
         slider.active = editable;
 
+        String defText = formatDouble(def);
         this.list.addItem(new OptionEntry(
-                label,
-                buildTooltip(configValue, formatDouble(def)),
-                slider,
-                configValue,
-                editable,
-                slider::syncFromDraft
+                new OptionDescriptor(
+                        label,
+                        buildTooltip(key, configValue, defText),
+                        slider,
+                        configValue,
+                        defText,
+                        editable,
+                        slider::syncFromDraft
+                ),
+                () -> draft.get(configValue)
         ));
     }
 
     private void addTimeOption(
             String key,
-            ModConfigSpec.DoubleValue configValue,
-            double minSeconds,
-            double maxSeconds,
+            ModConfigSpec.ConfigValue<?> configValue,
+            Map<ModConfigSpec.ConfigValue<?>, Object> draft,
             boolean editable
     ) {
-        Component label = Component.translatable("entitys_dodge.configuration." + key);
-        double defSeconds = configValue.getDefault();
+        Component label = Component.translatable(CONFIG_KEY_PREFIX + key);
+        double minSeconds = getMinDouble(configValue, 0.0);
+        double maxSeconds = getMaxDouble(configValue, 10.0);
+        double defSeconds = configValue.getDefault() instanceof Number n ? n.doubleValue() : minSeconds;
 
-        TimeSlider slider = new TimeSlider(configValue, minSeconds, maxSeconds);
+        TimeSlider slider = new TimeSlider(configValue, draft, minSeconds, maxSeconds);
         slider.active = editable;
 
+        String defText = formatTime(defSeconds);
         this.list.addItem(new OptionEntry(
-                label,
-                buildTooltip(configValue, formatTime(defSeconds)),
-                slider,
-                configValue,
-                editable,
-                slider::syncFromDraft
+                new OptionDescriptor(
+                        label,
+                        buildTooltip(key, configValue, defText),
+                        slider,
+                        configValue,
+                        defText,
+                        editable,
+                        slider::syncFromDraft
+                ),
+                () -> draft.get(configValue)
         ));
     }
 
@@ -467,8 +639,9 @@ public class DodgeConfigScreen extends Screen {
             int maxLength,
             boolean hexValidation
     ) {
-        Component label = Component.translatable("entitys_dodge.configuration." + key);
-        String current = getString(configValue);
+        Component label = Component.translatable(CONFIG_KEY_PREFIX + key);
+        Object rawCurrent = this.pendingClientValues.get(configValue);
+        String current = rawCurrent instanceof String s ? s : configValue.get();
         String def = Objects.toString(configValue.getDefault(), "");
 
         EditBox box = new EditBox(this.font, 0, 0, CONTROL_WIDTH, 20, label);
@@ -478,80 +651,110 @@ public class DodgeConfigScreen extends Screen {
             if (hexValidation) {
                 boolean valid = ClientConfig.isValidHex(text);
                 box.setTextColor(valid ? 0xE0E0E0 : 0xFF5555);
+                this.hasInvalidHex = !valid;
+                updateDoneButtonState();
                 if (valid) {
-                    pendingValues.put(configValue, text);
+                    this.pendingClientValues.put(configValue, text);
                 }
             } else {
-                pendingValues.put(configValue, text.trim());
+                this.pendingClientValues.put(configValue, text.trim());
             }
         });
 
         this.list.addItem(new OptionEntry(
-                label,
-                buildTooltip(configValue, def),
-                box,
-                configValue,
-                true,
-                () -> {
-                    String val = getString(configValue);
-                    if (!box.getValue().equals(val)) {
-                        box.setValue(val);
-                    }
-                    if (hexValidation) {
-                        box.setTextColor(0xE0E0E0);
-                    }
-                }
+                new OptionDescriptor(
+                        label,
+                        buildTooltip(key, configValue, def),
+                        box,
+                        configValue,
+                        def,
+                        true,
+                        () -> {
+                            Object raw = this.pendingClientValues.get(configValue);
+                            String val = raw instanceof String s ? s : def;
+                            if (!box.getValue().equals(val)) {
+                                box.setValue(val);
+                            }
+                            if (hexValidation) {
+                                box.setTextColor(0xE0E0E0);
+                                this.hasInvalidHex = false;
+                                updateDoneButtonState();
+                            }
+                        }
+                ),
+                () -> this.pendingClientValues.get(configValue)
         ));
     }
 
-    private Component buildTooltip(ModConfigSpec.ConfigValue<?> configValue, String defaultText) {
-        String comment = configValue.getSpec().getComment();
-        Component defLine = Component.translatable("entitys_dodge.config_screen.default_line", defaultText)
+    private Component buildTooltip(String key, ModConfigSpec.ConfigValue<?> configValue, String defaultText) {
+        String tooltipKey = CONFIG_KEY_PREFIX + key + ".tooltip";
+        Component defLine = Component.translatable(SCREEN_KEY_PREFIX + "default_line", defaultText)
                 .withStyle(ChatFormatting.GRAY);
+
+        if (Language.getInstance().has(tooltipKey)) {
+            return Component.translatable(tooltipKey).append("\n").append(defLine);
+        }
+        String comment = configValue.getSpec().getComment();
         if (comment == null || comment.isBlank()) {
             return defLine;
         }
         return Component.literal(comment).append("\n").append(defLine);
     }
 
-    private boolean getBoolean(ModConfigSpec.BooleanValue configValue) {
-        Object val = pendingValues.get(configValue);
-        if (val instanceof Boolean b) {
+    private static boolean readBoolean(Map<ModConfigSpec.ConfigValue<?>, Object> draft, ModConfigSpec.ConfigValue<?> val) {
+        Object raw = draft.get(val);
+        if (raw instanceof Boolean b) {
             return b;
         }
-        return configValue.getAsBoolean();
+        return Boolean.TRUE.equals(val.getDefault());
     }
 
-    private int getInt(ModConfigSpec.IntValue configValue) {
-        Object val = pendingValues.get(configValue);
-        if (val instanceof Number n) {
+    private static int readInt(Map<ModConfigSpec.ConfigValue<?>, Object> draft, ModConfigSpec.ConfigValue<?> val) {
+        Object raw = draft.get(val);
+        if (raw instanceof Number n) {
             return n.intValue();
         }
-        return configValue.get();
+        return val.getDefault() instanceof Number n ? n.intValue() : 0;
     }
 
-    private double getDouble(ModConfigSpec.DoubleValue configValue) {
-        Object val = pendingValues.get(configValue);
-        if (val instanceof Number n) {
+    private static double readDouble(Map<ModConfigSpec.ConfigValue<?>, Object> draft, ModConfigSpec.ConfigValue<?> val) {
+        Object raw = draft.get(val);
+        if (raw instanceof Number n) {
             return n.doubleValue();
         }
-        return configValue.get();
+        return val.getDefault() instanceof Number n ? n.doubleValue() : 0.0;
     }
 
-    private String getString(ModConfigSpec.ConfigValue<String> configValue) {
-        Object val = pendingValues.get(configValue);
-        if (val instanceof String s) {
-            return s;
+    private static <E extends Enum<E>> E readEnum(
+            Map<ModConfigSpec.ConfigValue<?>, Object> draft,
+            ModConfigSpec.EnumValue<E> val,
+            E[] values
+    ) {
+        Object raw = draft.get(val);
+        if (raw != null && values.length > 0 && values[0].getDeclaringClass().isInstance(raw)) {
+            return values[0].getDeclaringClass().cast(raw);
         }
-        return configValue.get();
+        return val.get();
     }
 
-    private <E extends Enum<E>> E getEnum(ModConfigSpec.EnumValue<E> configValue, E[] values) {
-        Object val = pendingValues.get(configValue);
-        if (val != null && values.length > 0 && values[0].getDeclaringClass().isInstance(val)) {
-            return values[0].getDeclaringClass().cast(val);
-        }
-        return configValue.get();
+    private static int getMinInt(ModConfigSpec.ConfigValue<?> value, int fallback) {
+        ModConfigSpec.Range<?> range = value.getSpec().getRange();
+        return range != null && range.getMin() instanceof Number n ? n.intValue() : fallback;
+    }
+
+    private static int getMaxInt(ModConfigSpec.ConfigValue<?> value, int fallback) {
+        ModConfigSpec.Range<?> range = value.getSpec().getRange();
+        return range != null && range.getMax() instanceof Number n ? n.intValue() : fallback;
+    }
+
+    private static double getMinDouble(ModConfigSpec.ConfigValue<?> value, double fallback) {
+        ModConfigSpec.Range<?> range = value.getSpec().getRange();
+        return range != null && range.getMin() instanceof Number n ? n.doubleValue() : fallback;
+    }
+
+    private static double getMaxDouble(ModConfigSpec.ConfigValue<?> value, double fallback) {
+        ModConfigSpec.Range<?> range = value.getSpec().getRange();
+        return range != null && range.getMax() instanceof Number n ? n.doubleValue() : fallback;
     }
 
     private String formatTime(double seconds) {
@@ -571,59 +774,39 @@ public class DodgeConfigScreen extends Screen {
 
     private static Component formatEnumComponent(Enum<?> value) {
         String enumName = value.getClass().getSimpleName().toLowerCase(Locale.ROOT);
-        String key = "entitys_dodge.enum." + enumName + "." + value.name().toLowerCase(Locale.ROOT);
+        String key = EntitysDodge.MODID + ".enum." + enumName + "." + value.name().toLowerCase(Locale.ROOT);
         return Component.translatable(key);
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T> void setConfigValue(ModConfigSpec.ConfigValue<T> configValue, Object value) {
-        if (value != null) {
-            configValue.set((T) value);
+    private static void applyConfigValue(ModConfigSpec.ConfigValue<?> configValue, Object value) {
+        if (value == null) {
+            return;
+        }
+        if (configValue instanceof ModConfigSpec.BooleanValue bv && value instanceof Boolean b) {
+            bv.set(b);
+        } else if (configValue instanceof ModConfigSpec.IntValue iv && value instanceof Number n) {
+            iv.set(n.intValue());
+        } else if (configValue instanceof ModConfigSpec.DoubleValue dv && value instanceof Number n) {
+            dv.set(n.doubleValue());
+        } else if (configValue == ClientConfig.HUD_POSITION && value instanceof ClientConfig.HudPosition pos) {
+            ClientConfig.HUD_POSITION.set(pos);
+        } else if (configValue == ClientConfig.ARROW_THEME && value instanceof ClientConfig.ArrowTheme theme) {
+            ClientConfig.ARROW_THEME.set(theme);
+        } else if (configValue == ClientConfig.CAMERA_MODE && value instanceof ClientConfig.CameraMode mode) {
+            ClientConfig.CAMERA_MODE.set(mode);
+        } else if (configValue == ClientConfig.TEXTURE_NAME && value instanceof String s) {
+            ClientConfig.TEXTURE_NAME.set(s);
+        } else if (configValue == ClientConfig.CUSTOM_COLOR_HEX && value instanceof String s) {
+            ClientConfig.CUSTOM_COLOR_HEX.set(s);
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T> void resetToDefault(
-            ModConfigSpec.ConfigValue<T> configValue,
-            Map<ModConfigSpec.ConfigValue<?>, Object> draft
-    ) {
-        draft.put(configValue, configValue.getDefault());
-    }
-
-    private static List<ModConfigSpec.ConfigValue<?>> getGameplayConfigValues() {
-        return List.of(
-                Config.DODGE_POWER,
-                Config.ROLL_FORWARD_MULTIPLIER,
-                Config.DODGE_UPWARD_LIFT,
-                Config.COOLDOWN_SECONDS,
-                Config.ALLOW_IN_AIR,
-                Config.AIR_DODGE_MULTIPLIER,
-                Config.ALLOW_IN_WATER,
-                Config.WATER_DODGE_MULTIPLIER,
-                Config.BACKSTEP_WHEN_STILL,
-                Config.MAX_STAMINA_CHARGES,
-                Config.STAMINA_REGEN_SECONDS,
-                Config.STAMINA_REGEN_DELAY_SECONDS,
-                Config.RESET_REGEN_ON_DODGE,
-                Config.INFINITE_STAMINA_IN_CREATIVE,
-                Config.ENABLE_HUNGER_PENALTY,
-                Config.WEAK_DODGE_HUNGER_THRESHOLD,
-                Config.WEAK_DODGE_MULTIPLIER,
-                Config.BLOCK_DODGE_HUNGER_THRESHOLD,
-                Config.ENABLE_ARMOR_WEIGHT,
-                Config.ARMOR_POWER_PENALTY_MAX,
-                Config.ARMOR_REGEN_PENALTY_MAX,
-                Config.IFRAME_SECONDS,
-                Config.ENABLE_PERFECT_DODGE,
-                Config.PERFECT_DODGE_STAMINA_REFUND,
-                Config.PERFECT_DODGE_SPEED_SECONDS
-        );
-    }
-
-    private static List<ModConfigSpec.ConfigValue<?>> getHudConfigValues() {
+    private static List<ModConfigSpec.ConfigValue<?>> getClientConfigValues() {
         return List.of(
                 ClientConfig.SHOW_STAMINA_HUD,
                 ClientConfig.HIDE_HUD_WHEN_FULL,
+                ClientConfig.SHOW_COOLDOWN_INDICATOR,
+                ClientConfig.SHOW_PERFECT_DODGE_FLASH,
                 ClientConfig.HUD_POSITION,
                 ClientConfig.TEXTURE_NAME,
                 ClientConfig.TINT_TEXTURE,
@@ -635,13 +818,134 @@ public class DodgeConfigScreen extends Screen {
                 ClientConfig.HUD_OFFSET_X,
                 ClientConfig.HUD_OFFSET_Y,
                 ClientConfig.CAMERA_MODE,
-                ClientConfig.CAMERA_FIRST_PERSON_ONLY
+                ClientConfig.CAMERA_FIRST_PERSON_ONLY,
+                ClientConfig.ENABLE_DOUBLE_TAP_DODGE,
+                ClientConfig.DOUBLE_TAP_WINDOW_TICKS
+        );
+    }
+
+    private static List<GameplaySection> createGameplaySections() {
+        return List.of(
+                new GameplaySection("dodge", List.of(
+                        GameplayField.dbl("dodgePower", Config.DODGE_POWER, ServerWorldConfig.DODGE_POWER, Config.Snapshot::dodgePower, 0.05),
+                        GameplayField.dbl("rollForwardMultiplier", Config.ROLL_FORWARD_MULTIPLIER, ServerWorldConfig.ROLL_FORWARD_MULTIPLIER, Config.Snapshot::rollForwardMultiplier, 0.05),
+                        GameplayField.dbl("dodgeUpwardLift", Config.DODGE_UPWARD_LIFT, ServerWorldConfig.DODGE_UPWARD_LIFT, Config.Snapshot::dodgeUpwardLift, 0.02),
+                        GameplayField.time("cooldownSeconds", Config.COOLDOWN_SECONDS, ServerWorldConfig.COOLDOWN_SECONDS, Config.Snapshot::cooldownSeconds),
+                        GameplayField.bool("allowInAir", Config.ALLOW_IN_AIR, ServerWorldConfig.ALLOW_IN_AIR, Config.Snapshot::allowInAir),
+                        GameplayField.dbl("airDodgeMultiplier", Config.AIR_DODGE_MULTIPLIER, ServerWorldConfig.AIR_DODGE_MULTIPLIER, Config.Snapshot::airDodgeMultiplier, 0.05),
+                        GameplayField.dbl("airDodgeFallDampening", Config.AIR_DODGE_FALL_DAMPENING, ServerWorldConfig.AIR_DODGE_FALL_DAMPENING, Config.Snapshot::airDodgeFallDampening, 0.05),
+                        GameplayField.bool("allowInWater", Config.ALLOW_IN_WATER, ServerWorldConfig.ALLOW_IN_WATER, Config.Snapshot::allowInWater),
+                        GameplayField.dbl("waterDodgeMultiplier", Config.WATER_DODGE_MULTIPLIER, ServerWorldConfig.WATER_DODGE_MULTIPLIER, Config.Snapshot::waterDodgeMultiplier, 0.05),
+                        GameplayField.bool("backstepWhenStill", Config.BACKSTEP_WHEN_STILL, ServerWorldConfig.BACKSTEP_WHEN_STILL, Config.Snapshot::backstepWhenStill),
+                        GameplayField.bool("allowWhileUsingItem", Config.ALLOW_WHILE_USING_ITEM, ServerWorldConfig.ALLOW_WHILE_USING_ITEM, Config.Snapshot::allowWhileUsingItem),
+                        GameplayField.bool("stopUsingItemOnDodge", Config.STOP_USING_ITEM_ON_DODGE, ServerWorldConfig.STOP_USING_ITEM_ON_DODGE, Config.Snapshot::stopUsingItemOnDodge),
+                        GameplayField.bool("allowWhileSneaking", Config.ALLOW_WHILE_SNEAKING, ServerWorldConfig.ALLOW_WHILE_SNEAKING, Config.Snapshot::allowWhileSneaking),
+                        GameplayField.bool("allowHybridPrediction", Config.ALLOW_HYBRID_PREDICTION, ServerWorldConfig.ALLOW_HYBRID_PREDICTION, Config.Snapshot::allowHybridPrediction)
+                )),
+                new GameplaySection("stamina", List.of(
+                        GameplayField.integer("maxStaminaCharges", Config.MAX_STAMINA_CHARGES, ServerWorldConfig.MAX_STAMINA_CHARGES, Config.Snapshot::maxStaminaCharges),
+                        GameplayField.time("staminaRegenSeconds", Config.STAMINA_REGEN_SECONDS, ServerWorldConfig.STAMINA_REGEN_SECONDS, Config.Snapshot::staminaRegenSeconds),
+                        GameplayField.time("staminaRegenDelaySeconds", Config.STAMINA_REGEN_DELAY_SECONDS, ServerWorldConfig.STAMINA_REGEN_DELAY_SECONDS, Config.Snapshot::staminaRegenDelaySeconds),
+                        GameplayField.bool("resetRegenOnDodge", Config.RESET_REGEN_ON_DODGE, ServerWorldConfig.RESET_REGEN_ON_DODGE, Config.Snapshot::resetRegenOnDodge),
+                        GameplayField.bool("infiniteStaminaInCreative", Config.INFINITE_STAMINA_IN_CREATIVE, ServerWorldConfig.INFINITE_STAMINA_IN_CREATIVE, Config.Snapshot::infiniteStaminaInCreative)
+                )),
+                new GameplaySection("survival", List.of(
+                        GameplayField.bool("enableHungerPenalty", Config.ENABLE_HUNGER_PENALTY, ServerWorldConfig.ENABLE_HUNGER_PENALTY, Config.Snapshot::enableHungerPenalty),
+                        GameplayField.integer("weakDodgeHungerThreshold", Config.WEAK_DODGE_HUNGER_THRESHOLD, ServerWorldConfig.WEAK_DODGE_HUNGER_THRESHOLD, Config.Snapshot::weakDodgeHungerThreshold),
+                        GameplayField.dbl("weakDodgeMultiplier", Config.WEAK_DODGE_MULTIPLIER, ServerWorldConfig.WEAK_DODGE_MULTIPLIER, Config.Snapshot::weakDodgeMultiplier, 0.05),
+                        GameplayField.dbl("weakDodgeRegenPenalty", Config.WEAK_DODGE_REGEN_PENALTY, ServerWorldConfig.WEAK_DODGE_REGEN_PENALTY, Config.Snapshot::weakDodgeRegenPenalty, 0.05),
+                        GameplayField.integer("blockDodgeHungerThreshold", Config.BLOCK_DODGE_HUNGER_THRESHOLD, ServerWorldConfig.BLOCK_DODGE_HUNGER_THRESHOLD, Config.Snapshot::blockDodgeHungerThreshold),
+                        GameplayField.dbl("dodgeExhaustion", Config.DODGE_EXHAUSTION, ServerWorldConfig.DODGE_EXHAUSTION, Config.Snapshot::dodgeExhaustion, 0.05),
+                        GameplayField.bool("enableArmorWeight", Config.ENABLE_ARMOR_WEIGHT, ServerWorldConfig.ENABLE_ARMOR_WEIGHT, Config.Snapshot::enableArmorWeight),
+                        GameplayField.dbl("armorPowerPenaltyMax", Config.ARMOR_POWER_PENALTY_MAX, ServerWorldConfig.ARMOR_POWER_PENALTY_MAX, Config.Snapshot::armorPowerPenaltyMax, 0.01),
+                        GameplayField.dbl("armorRegenPenaltyMax", Config.ARMOR_REGEN_PENALTY_MAX, ServerWorldConfig.ARMOR_REGEN_PENALTY_MAX, Config.Snapshot::armorRegenPenaltyMax, 0.05)
+                )),
+                new GameplaySection("perfect_dodge", List.of(
+                        GameplayField.time("iFrameSeconds", Config.IFRAME_SECONDS, ServerWorldConfig.IFRAME_SECONDS, Config.Snapshot::iFrameSeconds),
+                        GameplayField.bool("enablePerfectDodge", Config.ENABLE_PERFECT_DODGE, ServerWorldConfig.ENABLE_PERFECT_DODGE, Config.Snapshot::enablePerfectDodge),
+                        GameplayField.integer("perfectDodgeStaminaRefund", Config.PERFECT_DODGE_STAMINA_REFUND, ServerWorldConfig.PERFECT_DODGE_STAMINA_REFUND, Config.Snapshot::perfectDodgeStaminaRefund),
+                        GameplayField.time("perfectDodgeSpeedSeconds", Config.PERFECT_DODGE_SPEED_SECONDS, ServerWorldConfig.PERFECT_DODGE_SPEED_SECONDS, Config.Snapshot::perfectDodgeSpeedSeconds),
+                        GameplayField.bool("perfectDodgeParticles", Config.PERFECT_DODGE_PARTICLES, ServerWorldConfig.PERFECT_DODGE_PARTICLES, Config.Snapshot::perfectDodgeParticles),
+                        GameplayField.bool("perfectDodgeSound", Config.PERFECT_DODGE_SOUND, ServerWorldConfig.PERFECT_DODGE_SOUND, Config.Snapshot::perfectDodgeSound)
+                ))
         );
     }
 
     private enum Tab {
         GAMEPLAY,
         HUD
+    }
+
+    private enum ControlKind {
+        BOOLEAN,
+        INT,
+        DOUBLE,
+        TIME
+    }
+
+    private record GameplaySection(String key, List<GameplayField> fields) {
+    }
+
+    private record GameplayField(
+            String key,
+            ModConfigSpec.ConfigValue<?> commonValue,
+            ModConfigSpec.ConfigValue<?> worldValue,
+            Function<Config.Snapshot, Object> snapshotGetter,
+            ControlKind kind,
+            double step
+    ) {
+        static GameplayField bool(
+                String key,
+                ModConfigSpec.BooleanValue common,
+                ModConfigSpec.BooleanValue world,
+                Function<Config.Snapshot, Object> getter
+        ) {
+            return new GameplayField(key, common, world, getter, ControlKind.BOOLEAN, 0.0);
+        }
+
+        static GameplayField integer(
+                String key,
+                ModConfigSpec.IntValue common,
+                ModConfigSpec.IntValue world,
+                Function<Config.Snapshot, Object> getter
+        ) {
+            return new GameplayField(key, common, world, getter, ControlKind.INT, 1.0);
+        }
+
+        static GameplayField dbl(
+                String key,
+                ModConfigSpec.DoubleValue common,
+                ModConfigSpec.DoubleValue world,
+                Function<Config.Snapshot, Object> getter,
+                double step
+        ) {
+            return new GameplayField(key, common, world, getter, ControlKind.DOUBLE, step);
+        }
+
+        static GameplayField time(
+                String key,
+                ModConfigSpec.DoubleValue common,
+                ModConfigSpec.DoubleValue world,
+                Function<Config.Snapshot, Object> getter
+        ) {
+            return new GameplayField(key, common, world, getter, ControlKind.TIME, 0.05);
+        }
+    }
+
+    private record OptionDescriptor(
+            Component label,
+            Component tooltip,
+            AbstractWidget control,
+            ModConfigSpec.ConfigValue<?> configValue,
+            String defaultText,
+            boolean editable,
+            Runnable onResetUi
+    ) {
+    }
+
+    @FunctionalInterface
+    private interface ValueSupplier {
+        Object get();
     }
 
     private static class ConfigList extends ContainerObjectSelectionList<ConfigEntry> {
@@ -691,7 +995,13 @@ public class DodgeConfigScreen extends Screen {
                 boolean hovering,
                 float partialTick
         ) {
-            graphics.drawCenteredString(DodgeConfigScreen.this.font, this.text, left + width / 2, top + (height - 8) / 2, 0xFFFFFF);
+            graphics.drawCenteredString(
+                    DodgeConfigScreen.this.font,
+                    this.text,
+                    left + width / 2,
+                    top + (height - 8) / 2,
+                    0xFFFFFF
+            );
         }
 
         @Override
@@ -712,58 +1022,44 @@ public class DodgeConfigScreen extends Screen {
         private final Button resetButton;
         private final ModConfigSpec.ConfigValue<?> configValue;
         private final boolean editable;
+        private final ValueSupplier currentSupplier;
         private final List<AbstractWidget> widgets = new ArrayList<>(2);
 
-        OptionEntry(
-                Component label,
-                Component tooltip,
-                AbstractWidget control,
-                ModConfigSpec.ConfigValue<?> configValue,
-                boolean editable,
-                Runnable onResetUi
-        ) {
-            this.label = label;
-            this.tooltip = tooltip;
-            this.control = control;
-            this.configValue = configValue;
-            this.editable = editable;
+        OptionEntry(OptionDescriptor desc, ValueSupplier currentSupplier) {
+            this.label = desc.label();
+            this.tooltip = desc.tooltip();
+            this.control = desc.control();
+            this.configValue = desc.configValue();
+            this.editable = desc.editable();
+            this.currentSupplier = currentSupplier;
 
-            control.setTooltip(Tooltip.create(tooltip));
+            this.control.setTooltip(Tooltip.create(this.tooltip));
+
+            String defText = desc.defaultText() != null
+                    ? desc.defaultText()
+                    : formatBoolean(Boolean.TRUE.equals(this.configValue.getDefault()));
 
             this.resetButton = Button.builder(Component.literal("R"), btn -> {
-                        resetToDefault(configValue, pendingValues);
-                        onResetUi.run();
+                        if (this.configValue == ServerWorldConfig.OVERRIDE_COMMON_CONFIG) {
+                            desc.onResetUi().run();
+                            return;
+                        }
+                        if (DodgeConfigScreen.this.activeTab == Tab.GAMEPLAY) {
+                            activeGameplayDraft().put(this.configValue, this.configValue.getDefault());
+                        } else {
+                            pendingClientValues.put(this.configValue, this.configValue.getDefault());
+                        }
+                        desc.onResetUi().run();
                     })
                     .bounds(0, 0, RESET_WIDTH, 20)
                     .tooltip(Tooltip.create(Component.translatable(
-                            "entitys_dodge.config_screen.reset_tooltip",
-                            formatDefaultForTooltip(configValue)
+                            SCREEN_KEY_PREFIX + "reset_tooltip",
+                            defText
                     )))
                     .build();
 
-            this.widgets.add(control);
+            this.widgets.add(this.control);
             this.widgets.add(this.resetButton);
-        }
-
-        private String formatDefaultForTooltip(ModConfigSpec.ConfigValue<?> value) {
-            Object def = value.getDefault();
-            if (def instanceof Boolean b) {
-                return formatBoolean(b);
-            }
-            if (def instanceof Enum<?> e) {
-                return formatEnumComponent(e).getString();
-            }
-            if (def instanceof Double d) {
-                if (value == Config.COOLDOWN_SECONDS
-                        || value == Config.STAMINA_REGEN_SECONDS
-                        || value == Config.STAMINA_REGEN_DELAY_SECONDS
-                        || value == Config.IFRAME_SECONDS
-                        || value == Config.PERFECT_DODGE_SPEED_SECONDS) {
-                    return formatTime(d);
-                }
-                return formatDouble(d);
-            }
-            return Objects.toString(def, "");
         }
 
         @Override
@@ -798,7 +1094,9 @@ public class DodgeConfigScreen extends Screen {
                 );
             }
 
-            if (mouseX >= left && mouseX <= left + labelWidth && mouseY >= top && mouseY <= top + height) {
+            if (DodgeConfigScreen.this.list.isMouseOver(mouseX, mouseY)
+                    && mouseX >= left && mouseX <= left + labelWidth
+                    && mouseY >= top && mouseY <= top + height) {
                 DodgeConfigScreen.this.setTooltipForNextRenderPass(this.tooltip);
             }
 
@@ -811,7 +1109,8 @@ public class DodgeConfigScreen extends Screen {
 
             this.resetButton.setX(left + width - RESET_WIDTH);
             this.resetButton.setY(widgetY);
-            this.resetButton.active = this.editable && !Objects.equals(pendingValues.get(this.configValue), this.configValue.getDefault());
+            this.resetButton.active = this.editable
+                    && !Objects.equals(this.currentSupplier.get(), this.configValue.getDefault());
             this.resetButton.render(graphics, mouseX, mouseY, partialTick);
         }
 
@@ -827,46 +1126,67 @@ public class DodgeConfigScreen extends Screen {
     }
 
     private class IntSlider extends AbstractSliderButton {
-        private final ModConfigSpec.IntValue specValue;
+        private final ModConfigSpec.ConfigValue<?> specValue;
+        private final Map<ModConfigSpec.ConfigValue<?>, Object> draft;
         private final int min;
         private final int max;
 
-        IntSlider(ModConfigSpec.IntValue specValue, int min, int max) {
+        IntSlider(
+                ModConfigSpec.ConfigValue<?> specValue,
+                Map<ModConfigSpec.ConfigValue<?>, Object> draft,
+                int min,
+                int max
+        ) {
             super(0, 0, CONTROL_WIDTH, 20, Component.empty(), 0.0);
             this.specValue = specValue;
+            this.draft = draft;
             this.min = min;
             this.max = max;
             syncFromDraft();
         }
 
         void syncFromDraft() {
-            int val = Math.clamp(getInt(this.specValue), this.min, this.max);
-            this.value = this.max > this.min ? Mth.clamp((val - this.min) / (double) (this.max - this.min), 0.0, 1.0) : 0.0;
+            int val = Math.clamp(readInt(this.draft, this.specValue), this.min, this.max);
+            this.value = this.max > this.min
+                    ? Mth.clamp((val - this.min) / (double) (this.max - this.min), 0.0, 1.0)
+                    : 0.0;
             updateMessage();
         }
 
         @Override
         protected void updateMessage() {
-            setMessage(Component.literal(Integer.toString(getInt(this.specValue))));
+            setMessage(Component.literal(Integer.toString(readInt(this.draft, this.specValue))));
         }
 
         @Override
         protected void applyValue() {
-            int val = Math.clamp((int) Math.round(this.min + this.value * (this.max - this.min)), this.min, this.max);
-            pendingValues.put(this.specValue, val);
+            int val = Math.clamp(
+                    (int) Math.round(this.min + this.value * (this.max - this.min)),
+                    this.min,
+                    this.max
+            );
+            this.draft.put(this.specValue, val);
             updateMessage();
         }
     }
 
     private class DoubleSlider extends AbstractSliderButton {
-        private final ModConfigSpec.DoubleValue specValue;
+        private final ModConfigSpec.ConfigValue<?> specValue;
+        private final Map<ModConfigSpec.ConfigValue<?>, Object> draft;
         private final double min;
         private final double max;
         private final double step;
 
-        DoubleSlider(ModConfigSpec.DoubleValue specValue, double min, double max, double step) {
+        DoubleSlider(
+                ModConfigSpec.ConfigValue<?> specValue,
+                Map<ModConfigSpec.ConfigValue<?>, Object> draft,
+                double min,
+                double max,
+                double step
+        ) {
             super(0, 0, CONTROL_WIDTH, 20, Component.empty(), 0.0);
             this.specValue = specValue;
+            this.draft = draft;
             this.min = min;
             this.max = max;
             this.step = step;
@@ -874,14 +1194,16 @@ public class DodgeConfigScreen extends Screen {
         }
 
         void syncFromDraft() {
-            double val = Mth.clamp(getDouble(this.specValue), this.min, this.max);
-            this.value = this.max > this.min ? Mth.clamp((val - this.min) / (this.max - this.min), 0.0, 1.0) : 0.0;
+            double val = Mth.clamp(readDouble(this.draft, this.specValue), this.min, this.max);
+            this.value = this.max > this.min
+                    ? Mth.clamp((val - this.min) / (this.max - this.min), 0.0, 1.0)
+                    : 0.0;
             updateMessage();
         }
 
         @Override
         protected void updateMessage() {
-            setMessage(Component.literal(formatDouble(getDouble(this.specValue))));
+            setMessage(Component.literal(formatDouble(readDouble(this.draft, this.specValue))));
         }
 
         @Override
@@ -890,26 +1212,33 @@ public class DodgeConfigScreen extends Screen {
             long steps = Math.round((raw - this.min) / this.step);
             double snapped = Mth.clamp(this.min + steps * this.step, this.min, this.max);
             snapped = Math.round(snapped * 10000.0) / 10000.0;
-            pendingValues.put(this.specValue, snapped);
+            this.draft.put(this.specValue, snapped);
             updateMessage();
         }
     }
 
     private class TimeSlider extends AbstractSliderButton {
-        private final ModConfigSpec.DoubleValue specValue;
+        private final ModConfigSpec.ConfigValue<?> specValue;
+        private final Map<ModConfigSpec.ConfigValue<?>, Object> draft;
         private final double minSeconds;
         private final double maxSeconds;
 
-        TimeSlider(ModConfigSpec.DoubleValue specValue, double minSeconds, double maxSeconds) {
+        TimeSlider(
+                ModConfigSpec.ConfigValue<?> specValue,
+                Map<ModConfigSpec.ConfigValue<?>, Object> draft,
+                double minSeconds,
+                double maxSeconds
+        ) {
             super(0, 0, CONTROL_WIDTH, 20, Component.empty(), 0.0);
             this.specValue = specValue;
+            this.draft = draft;
             this.minSeconds = minSeconds;
             this.maxSeconds = maxSeconds;
             syncFromDraft();
         }
 
         void syncFromDraft() {
-            double val = Mth.clamp(getDouble(this.specValue), this.minSeconds, this.maxSeconds);
+            double val = Mth.clamp(readDouble(this.draft, this.specValue), this.minSeconds, this.maxSeconds);
             this.value = this.maxSeconds > this.minSeconds
                     ? Mth.clamp((val - this.minSeconds) / (this.maxSeconds - this.minSeconds), 0.0, 1.0)
                     : 0.0;
@@ -918,7 +1247,7 @@ public class DodgeConfigScreen extends Screen {
 
         @Override
         protected void updateMessage() {
-            setMessage(Component.literal(formatTime(getDouble(this.specValue))));
+            setMessage(Component.literal(formatTime(readDouble(this.draft, this.specValue))));
         }
 
         @Override
@@ -926,14 +1255,18 @@ public class DodgeConfigScreen extends Screen {
             if (DodgeConfigScreen.this.showTimeInTicks) {
                 int minTicks = Config.secondsToTicks(this.minSeconds);
                 int maxTicks = Config.secondsToTicks(this.maxSeconds);
-                int ticks = Math.clamp((int) Math.round(minTicks + this.value * (maxTicks - minTicks)), minTicks, maxTicks);
-                pendingValues.put(this.specValue, ticks / 20.0);
+                int ticks = Math.clamp(
+                        (int) Math.round(minTicks + this.value * (maxTicks - minTicks)),
+                        minTicks,
+                        maxTicks
+                );
+                this.draft.put(this.specValue, ticks / 20.0);
             } else {
                 double raw = this.minSeconds + this.value * (this.maxSeconds - this.minSeconds);
                 long steps = Math.round((raw - this.minSeconds) / 0.05);
                 double snapped = Mth.clamp(this.minSeconds + steps * 0.05, this.minSeconds, this.maxSeconds);
                 snapped = Math.round(snapped * 100.0) / 100.0;
-                pendingValues.put(this.specValue, snapped);
+                this.draft.put(this.specValue, snapped);
             }
             updateMessage();
         }

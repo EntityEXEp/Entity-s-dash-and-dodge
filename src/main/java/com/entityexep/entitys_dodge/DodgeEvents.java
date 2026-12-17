@@ -1,5 +1,6 @@
 package com.entityexep.entitys_dodge;
 
+import com.entityexep.entitys_dodge.api.DodgeDamageTags;
 import com.entityexep.entitys_dodge.api.DodgeEvent;
 import com.entityexep.entitys_dodge.api.DodgeType;
 import com.entityexep.entitys_dodge.network.ServerConfigSyncPayload;
@@ -7,18 +8,19 @@ import com.entityexep.entitys_dodge.network.StaminaSyncPayload;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -28,65 +30,70 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
-public class DodgeEvents {
+public final class DodgeEvents {
     private static final Map<UUID, Integer> LAST_SYNCED_REGEN_TICKS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> LAST_COOLDOWN_MAX = new ConcurrentHashMap<>();
 
     private DodgeEvents() {
     }
 
-    public static double getArmorFactor(Player player) {
-        return Math.min(1.0, Math.max(0, player.getArmorValue()) / 20.0);
-    }
-
-    public static int getEffectiveRegenTicks(Player player) {
-        double ticks = Config.getBaseStaminaRegenTicks();
-        if (Config.ENABLE_ARMOR_WEIGHT.getAsBoolean()) {
-            ticks *= 1.0 + getArmorFactor(player) * Config.ARMOR_REGEN_PENALTY_MAX.get();
-        }
-        if (Config.ENABLE_HUNGER_PENALTY.getAsBoolean()
-                && !player.isCreative()
-                && player.getFoodData().getFoodLevel() <= Config.WEAK_DODGE_HUNGER_THRESHOLD.get()) {
-            ticks *= 1.25;
-        }
-        return Math.max(1, (int) Math.round(ticks));
+    public static void recordCooldownMax(ServerPlayer player, int cooldownTicks) {
+        LAST_COOLDOWN_MAX.put(player.getUUID(), Math.max(1, cooldownTicks));
     }
 
     public static void syncStamina(ServerPlayer player) {
-        int maxCharges = Config.MAX_STAMINA_CHARGES.get();
-        int charges = player.getData(DodgeAttachments.STAMINA_CHARGES);
-        if (charges < 0 || charges > maxCharges) {
-            charges = maxCharges;
-            player.setData(DodgeAttachments.STAMINA_CHARGES, charges);
-            player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
-        } else if (charges == maxCharges && player.getData(DodgeAttachments.STAMINA_REGEN_TICKS) != 0) {
+        syncStamina(player, false);
+    }
+
+    public static void syncStamina(ServerPlayer player, boolean perfectDodgeFlash) {
+        Config.Snapshot settings = ServerWorldConfig.getEffectiveSnapshot();
+        int maxCharges = DodgeRules.computeMaxStaminaCharges(player, settings);
+        int charges = DodgeAttachments.getOrInitStaminaCharges(player, maxCharges);
+        if (charges == maxCharges && player.getData(DodgeAttachments.STAMINA_REGEN_TICKS) != 0) {
             player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
         }
 
-        int regenNeeded = getEffectiveRegenTicks(player);
+        int regenNeeded = DodgeRules.computeEffectiveRegenTicks(player, settings);
         LAST_SYNCED_REGEN_TICKS.put(player.getUUID(), regenNeeded);
 
+        int cooldownTicks = Math.max(0, player.getData(DodgeAttachments.COOLDOWN_TICKS));
+        int defaultMaxCooldown = DodgeRules.computeCooldownTicks(player, settings);
+        int maxCooldown = cooldownTicks > 0
+                ? Math.max(cooldownTicks, LAST_COOLDOWN_MAX.getOrDefault(player.getUUID(), defaultMaxCooldown))
+                : defaultMaxCooldown;
+
         PacketDistributor.sendToPlayer(player, new StaminaSyncPayload(
-                charges,
-                maxCharges,
-                player.getData(DodgeAttachments.STAMINA_REGEN_TICKS),
-                regenNeeded,
-                player.getData(DodgeAttachments.STAMINA_DELAY_TICKS)
+                new StaminaSyncPayload.StaminaState(
+                        charges,
+                        maxCharges,
+                        player.getData(DodgeAttachments.STAMINA_REGEN_TICKS),
+                        regenNeeded,
+                        player.getData(DodgeAttachments.STAMINA_DELAY_TICKS)
+                ),
+                new StaminaSyncPayload.CooldownState(cooldownTicks, maxCooldown),
+                perfectDodgeFlash
         ));
     }
 
     public static void syncServerConfig(ServerPlayer player) {
+        Config.Snapshot settings = ServerWorldConfig.getEffectiveSnapshot();
+        DodgeAttributes.applyConfigBaseValues(player, settings);
         PacketDistributor.sendToPlayer(player, new ServerConfigSyncPayload(
-                Config.getCooldownTicks(),
-                Config.BLOCK_DODGE_HUNGER_THRESHOLD.get(),
-                Config.INFINITE_STAMINA_IN_CREATIVE.getAsBoolean(),
-                Config.ALLOW_IN_AIR.getAsBoolean(),
-                Config.ALLOW_IN_WATER.getAsBoolean(),
-                Config.BACKSTEP_WHEN_STILL.getAsBoolean()
+                settings,
+                ServerWorldConfig.isOverrideEnabled()
         ));
     }
 
+    public static void onConfigLoading(ModConfigEvent.Loading event) {
+        handleConfigChange(event.getConfig().getSpec());
+    }
+
     public static void onConfigReloading(ModConfigEvent.Reloading event) {
-        if (event.getConfig().getSpec() != Config.SPEC) {
+        handleConfigChange(event.getConfig().getSpec());
+    }
+
+    private static void handleConfigChange(Object spec) {
+        if (spec != Config.SPEC && spec != ServerWorldConfig.SPEC) {
             return;
         }
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
@@ -116,24 +123,32 @@ public class DodgeEvents {
     public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             LAST_SYNCED_REGEN_TICKS.remove(player.getUUID());
+            LAST_COOLDOWN_MAX.remove(player.getUUID());
         }
     }
 
     public static void onServerStopping(ServerStoppingEvent event) {
         LAST_SYNCED_REGEN_TICKS.clear();
+        LAST_COOLDOWN_MAX.clear();
     }
 
     public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
+        Config.Snapshot settings = ServerWorldConfig.getEffectiveSnapshot();
+        DodgeAttributes.applyConfigBaseValues(player, settings);
+
         if (!event.isEndConquered()) {
-            player.setData(DodgeAttachments.STAMINA_CHARGES, Config.MAX_STAMINA_CHARGES.get());
+            int maxCharges = DodgeRules.computeMaxStaminaCharges(player, settings);
+            player.setData(DodgeAttachments.STAMINA_CHARGES, maxCharges);
             player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
             player.setData(DodgeAttachments.STAMINA_DELAY_TICKS, 0);
             player.setData(DodgeAttachments.IFRAME_TICKS, 0);
+            player.setData(DodgeAttachments.ACTIVE_DODGE_TICKS, 0);
             player.setData(DodgeAttachments.COOLDOWN_TICKS, 0);
             player.setData(DodgeAttachments.PERFECT_DODGE_TRIGGERED, false);
+            LAST_COOLDOWN_MAX.remove(player.getUUID());
         }
         syncServerConfig(player);
         syncStamina(player);
@@ -165,27 +180,31 @@ public class DodgeEvents {
             }
         }
 
+        int activeTicks = player.getData(DodgeAttachments.ACTIVE_DODGE_TICKS);
+        if (activeTicks > 0) {
+            player.setData(DodgeAttachments.ACTIVE_DODGE_TICKS, activeTicks - 1);
+        }
+
         int cooldown = player.getData(DodgeAttachments.COOLDOWN_TICKS);
         if (cooldown > 0) {
-            player.setData(DodgeAttachments.COOLDOWN_TICKS, cooldown - 1);
+            int nextCooldown = cooldown - 1;
+            player.setData(DodgeAttachments.COOLDOWN_TICKS, nextCooldown);
+            if (nextCooldown == 0) {
+                LAST_COOLDOWN_MAX.remove(player.getUUID());
+            }
         }
     }
 
     private static void tickStaminaRegen(ServerPlayer player) {
-        int maxCharges = Config.MAX_STAMINA_CHARGES.get();
-        int charges = player.getData(DodgeAttachments.STAMINA_CHARGES);
-        if (charges < 0) {
+        Config.Snapshot settings = ServerWorldConfig.getEffectiveSnapshot();
+        int maxCharges = DodgeRules.computeMaxStaminaCharges(player, settings);
+        int rawCharges = player.getData(DodgeAttachments.STAMINA_CHARGES);
+        if (rawCharges < 0 || rawCharges > maxCharges) {
             player.setData(DodgeAttachments.STAMINA_CHARGES, maxCharges);
             player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
             player.setData(DodgeAttachments.STAMINA_DELAY_TICKS, 0);
             syncStamina(player);
             return;
-        }
-        if (charges > maxCharges) {
-            charges = maxCharges;
-            player.setData(DodgeAttachments.STAMINA_CHARGES, charges);
-            player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
-            syncStamina(player);
         }
 
         int delay = player.getData(DodgeAttachments.STAMINA_DELAY_TICKS);
@@ -194,11 +213,11 @@ public class DodgeEvents {
             return;
         }
 
-        if (charges < maxCharges) {
+        if (rawCharges < maxCharges) {
             int regen = player.getData(DodgeAttachments.STAMINA_REGEN_TICKS) + 1;
-            int regenNeeded = getEffectiveRegenTicks(player);
+            int regenNeeded = DodgeRules.computeEffectiveRegenTicks(player, settings);
             if (regen >= regenNeeded) {
-                player.setData(DodgeAttachments.STAMINA_CHARGES, charges + 1);
+                player.setData(DodgeAttachments.STAMINA_CHARGES, rawCharges + 1);
                 player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
                 syncStamina(player);
             } else {
@@ -228,8 +247,10 @@ public class DodgeEvents {
 
         event.setCanceled(true);
 
-        if (!Config.ENABLE_PERFECT_DODGE.getAsBoolean()
-                || Boolean.TRUE.equals(player.getData(DodgeAttachments.PERFECT_DODGE_TRIGGERED))) {
+        Config.Snapshot settings = ServerWorldConfig.getEffectiveSnapshot();
+        if (!settings.enablePerfectDodge()
+                || Boolean.TRUE.equals(player.getData(DodgeAttachments.PERFECT_DODGE_TRIGGERED))
+                || source.is(DodgeDamageTags.PREVENTS_PERFECT_DODGE)) {
             return;
         }
 
@@ -240,21 +261,32 @@ public class DodgeEvents {
             return;
         }
 
-        triggerPerfectDodge(player, source, event.getAmount());
+        triggerPerfectDodge(player, settings, source, event.getAmount());
     }
 
-    private static void triggerPerfectDodge(ServerPlayer player, DamageSource source, float evadedDamage) {
-        DodgeType dodgeType = parseDodgeType(player.getData(DodgeAttachments.LAST_DODGE_TYPE));
-        int refund = Config.PERFECT_DODGE_STAMINA_REFUND.get();
-        int speedTicks = Config.secondsToTicks(Config.PERFECT_DODGE_SPEED_SECONDS.get());
+    private static void triggerPerfectDodge(
+            ServerPlayer player,
+            Config.Snapshot settings,
+            DamageSource source,
+            float evadedDamage
+    ) {
+        DodgeType dodgeType = DodgeAttachments.parseDodgeType(player.getData(DodgeAttachments.LAST_DODGE_TYPE));
+        int refund = settings.perfectDodgeStaminaRefund();
+        int speedTicks = Config.secondsToTicks(settings.perfectDodgeSpeedSeconds());
 
+        DodgeEvent.PerfectOptions options = new DodgeEvent.PerfectOptions(
+                refund,
+                speedTicks,
+                speedTicks > 0,
+                settings.perfectDodgeParticles(),
+                settings.perfectDodgeSound()
+        );
         DodgeEvent.Perfect perfectEvent = new DodgeEvent.Perfect(
                 player,
                 dodgeType,
                 source,
                 evadedDamage,
-                refund,
-                speedTicks > 0
+                options
         );
         NeoForge.EVENT_BUS.post(perfectEvent);
         if (perfectEvent.isCanceled()) {
@@ -265,7 +297,7 @@ public class DodgeEvents {
 
         int actualRefund = perfectEvent.getStaminaRefund();
         if (actualRefund > 0) {
-            int maxCharges = Config.MAX_STAMINA_CHARGES.get();
+            int maxCharges = DodgeRules.computeMaxStaminaCharges(player, settings);
             int currentCharges = player.getData(DodgeAttachments.STAMINA_CHARGES);
             int updatedCharges = Math.min(maxCharges, Math.max(0, currentCharges) + actualRefund);
             player.setData(DodgeAttachments.STAMINA_CHARGES, updatedCharges);
@@ -273,41 +305,82 @@ public class DodgeEvents {
             if (updatedCharges >= maxCharges) {
                 player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
             }
-            syncStamina(player);
         }
+        syncStamina(player, true);
 
-        if (perfectEvent.shouldGrantSpeedBoost() && speedTicks > 0) {
-            player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, speedTicks, 0, false, true, true));
+        if (perfectEvent.shouldGrantSpeedBoost()) {
+            player.addEffect(new MobEffectInstance(
+                    MobEffects.MOVEMENT_SPEED,
+                    perfectEvent.getSpeedBoostTicks(),
+                    0,
+                    false,
+                    true,
+                    true
+            ));
         }
 
         if (player.level() instanceof ServerLevel level) {
+            if (perfectEvent.shouldPlaySound()) {
+                level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                        DodgeSounds.PERFECT_DODGE.get(), SoundSource.PLAYERS, 0.80F, 1.0F);
+            }
+            if (perfectEvent.shouldSpawnParticles()) {
+                level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
+                        player.getX(), player.getY() + 1.0, player.getZ(),
+                        16, 0.45, 0.45, 0.45, 0.08);
+            }
+        }
+    }
+
+    public static void spawnDodgeFeedback(
+            ServerPlayer player,
+            DodgeType dodgeType,
+            boolean onGround,
+            boolean inWater
+    ) {
+        if (!(player.level() instanceof ServerLevel level)) {
+            return;
+        }
+
+        if (inWater) {
+            float pitch = dodgeType.isForwardRoll() ? 0.95F : 1.15F;
             level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                    SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.75F, 1.55F);
-            level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
-                    player.getX(), player.getY() + 1.0, player.getZ(),
-                    16, 0.45, 0.45, 0.45, 0.08);
+                    DodgeSounds.DODGE_WATER.get(), SoundSource.PLAYERS, 0.65F, pitch);
+            level.sendParticles(ParticleTypes.BUBBLE,
+                    player.getX(), player.getY() + 0.5, player.getZ(),
+                    12, 0.30, 0.25, 0.30, 0.06);
+            level.sendParticles(ParticleTypes.SPLASH,
+                    player.getX(), player.getY() + 0.6, player.getZ(),
+                    6, 0.25, 0.15, 0.25, 0.05);
+            return;
+        }
+
+        SoundEvent sound = !onGround
+                ? DodgeSounds.DODGE_AIR.get()
+                : (dodgeType.isForwardRoll() ? DodgeSounds.DODGE_ROLL.get() : DodgeSounds.DODGE_DASH.get());
+        float pitch = dodgeType.isForwardRoll() ? 0.95F : 1.05F;
+        level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                sound, SoundSource.PLAYERS, 0.55F, pitch);
+
+        if (onGround) {
+            BlockState groundState = level.getBlockState(player.getOnPos());
+            if (!groundState.isAir() && groundState.getRenderShape() != RenderShape.INVISIBLE) {
+                level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, groundState),
+                        player.getX(), player.getY() + 0.05, player.getZ(),
+                        10, 0.22, 0.05, 0.22, 0.12);
+            }
+            level.sendParticles(ParticleTypes.POOF,
+                    player.getX(), player.getY() + 0.1, player.getZ(),
+                    3, 0.18, 0.05, 0.18, 0.02);
+        } else {
+            level.sendParticles(ParticleTypes.POOF,
+                    player.getX(), player.getY() + 0.1, player.getZ(),
+                    4, 0.20, 0.08, 0.20, 0.02);
         }
     }
 
     private static boolean canEvadeDamageSource(DamageSource source) {
-        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)
-                || source.is(DamageTypeTags.IS_FALL)
-                || source.is(DamageTypeTags.IS_FIRE)
-                || source.is(DamageTypeTags.IS_DROWNING)
-                || source.is(DamageTypeTags.IS_FREEZING)) {
-            return false;
-        }
-        return !source.is(DamageTypes.STARVE)
-                && !source.is(DamageTypes.IN_WALL)
-                && !source.is(DamageTypes.MAGIC)
-                && !source.is(DamageTypes.WITHER);
-    }
-
-    private static DodgeType parseDodgeType(String name) {
-        try {
-            return DodgeType.valueOf(name);
-        } catch (IllegalArgumentException ex) {
-            return DodgeType.DASH_BACK;
-        }
+        return !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)
+                && !source.is(DodgeDamageTags.UNAVOIDABLE);
     }
 }

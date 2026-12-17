@@ -16,9 +16,11 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.fml.ModList;
 
-public class DodgeAnimationHandler {
+public final class DodgeAnimationHandler {
     public static final ResourceLocation ANIMATION_LAYER_ID =
             ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "dodge_animation");
+
+    private static final int ANIMATION_LAYER_PRIORITY = 1500;
 
     private static final ResourceLocation ANIM_ROLL_FORWARD =
             ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "roll_forward");
@@ -55,7 +57,7 @@ public class DodgeAnimationHandler {
 
         PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(
                 ANIMATION_LAYER_ID,
-                1000,
+                ANIMATION_LAYER_PRIORITY,
                 player -> {
                     PlayerAnimationController controller = new PlayerAnimationController(
                             player,
@@ -89,7 +91,17 @@ public class DodgeAnimationHandler {
         );
     }
 
-    public static void playRemoteDodge(int entityId, int dodgeTypeOrdinal, boolean swimming) {
+    public static void stopDodge(AbstractClientPlayer player) {
+        if (player == null) {
+            return;
+        }
+        IAnimation layer = PlayerAnimationAccess.getPlayerAnimationLayer(player, ANIMATION_LAYER_ID);
+        if (layer instanceof PlayerAnimationController controller) {
+            controller.stop();
+        }
+    }
+
+    public static void playRemoteDodge(int entityId, DodgeType dodgeType, boolean swimming) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) {
             return;
@@ -98,9 +110,7 @@ public class DodgeAnimationHandler {
             return;
         }
         if (mc.level.getEntity(entityId) instanceof AbstractClientPlayer remotePlayer) {
-            DodgeType[] values = DodgeType.values();
-            int idx = Math.clamp(dodgeTypeOrdinal, 0, values.length - 1);
-            playDodge(remotePlayer, values[idx], swimming);
+            playDodge(remotePlayer, dodgeType, swimming);
         }
     }
 

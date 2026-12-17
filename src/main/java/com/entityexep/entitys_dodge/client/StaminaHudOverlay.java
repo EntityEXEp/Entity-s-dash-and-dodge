@@ -9,9 +9,8 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.entity.LivingEntity;
 
-public class StaminaHudOverlay {
+public final class StaminaHudOverlay {
     public static final ResourceLocation LAYER_ID =
             ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "stamina_arrows");
 
@@ -20,6 +19,7 @@ public class StaminaHudOverlay {
     private static final int FALLBACK_VERT_H = 8;
     private static final int FALLBACK_HORIZ_W = 13;
     private static final int FALLBACK_HORIZ_H = 5;
+    private static final int PERFECT_FLASH_RGB = 0xFFF7D6;
 
     private StaminaHudOverlay() {
     }
@@ -48,29 +48,48 @@ public class StaminaHudOverlay {
         int iconH = resolveHeight(icon, vertical);
         int iconW = resolveWidth(icon, iconH, vertical);
         int spacing = ClientConfig.ARROW_SPACING.get();
-        float opacity = ClientConfig.HUD_OPACITY.get().floatValue();
-        int rgb = ClientConfig.getActiveColorRgb();
-        boolean tintSingle = ClientConfig.TINT_TEXTURE.getAsBoolean();
+
+        float cooldownProgress = ClientConfig.SHOW_COOLDOWN_INDICATOR.getAsBoolean()
+                ? ClientStaminaData.getCooldownProgress(partialTick)
+                : 0.0F;
+        float flashProgress = ClientConfig.SHOW_PERFECT_DODGE_FLASH.getAsBoolean()
+                ? ClientStaminaData.getPerfectFlashProgress(partialTick)
+                : 0.0F;
+
+        float baseOpacity = ClientConfig.HUD_OPACITY.get().floatValue();
+        float cooldownFactor = cooldownProgress > 0.0F ? (0.68F + 0.32F * (1.0F - cooldownProgress)) : 1.0F;
+        float effectiveOpacity = Mth.clamp(baseOpacity * cooldownFactor + flashProgress * 0.20F, 0.2F, 1.0F);
+
+        int baseRgb = ClientConfig.getActiveColorRgb();
+        int activeRgb = flashProgress > 0.0F
+                ? blendRgb(baseRgb, PERFECT_FLASH_RGB, flashProgress * 0.85F)
+                : baseRgb;
+
+        RenderStyle style = new RenderStyle(
+                icon,
+                iconW,
+                iconH,
+                spacing,
+                activeRgb,
+                effectiveOpacity,
+                ClientConfig.TINT_TEXTURE.getAsBoolean(),
+                cooldownProgress,
+                flashProgress
+        );
 
         if (vertical) {
-            renderVerticalBesideHotbar(player, guiGraphics, icon, iconW, iconH, spacing, maxCharges, partialTick, rgb, opacity, tintSingle);
+            renderVerticalBesideHotbar(player, guiGraphics, maxCharges, partialTick, style);
         } else {
-            renderHorizontal(mc, player, guiGraphics, position, icon, iconW, iconH, spacing, maxCharges, partialTick, rgb, opacity, tintSingle);
+            renderHorizontal(mc, player, guiGraphics, position, maxCharges, partialTick, style);
         }
     }
 
     private static void renderVerticalBesideHotbar(
             LocalPlayer player,
             GuiGraphics guiGraphics,
-            HudTextureRegistry.ResolvedIcon icon,
-            int iconW,
-            int iconH,
-            int spacing,
             int maxCharges,
             float partialTick,
-            int rgb,
-            float opacity,
-            boolean tintSingle
+            RenderStyle style
     ) {
         int screenWidth = guiGraphics.guiWidth();
         int screenHeight = guiGraphics.guiHeight();
@@ -79,16 +98,23 @@ public class StaminaHudOverlay {
             baseX += 29;
         }
         int bottomY = screenHeight - 2 + ClientConfig.HUD_OFFSET_Y.get();
-        int stepX = Math.max(2, iconW + spacing);
-        int stepY = Math.max(2, iconH + spacing);
+        int stepX = Math.max(2, style.iconW() + style.spacing());
+        int stepY = Math.max(2, style.iconH() + style.spacing());
 
         for (int i = 0; i < maxCharges; i++) {
             int col = i / MAX_ROWS_PER_COLUMN;
             int row = i % MAX_ROWS_PER_COLUMN;
             int drawX = baseX + col * stepX;
-            int drawY = bottomY - iconH - row * stepY;
+            int drawY = bottomY - style.iconH() - row * stepY;
             float fill = ClientStaminaData.getChargeFill(i, partialTick);
-            drawCharge(guiGraphics, icon, drawX, drawY, iconW, iconH, fill, true, rgb, opacity, tintSingle);
+            drawCharge(guiGraphics, drawX, drawY, fill, true, style);
+        }
+
+        if (style.cooldownProgress() > 0.0F) {
+            int visibleRows = Math.min(maxCharges, MAX_ROWS_PER_COLUMN);
+            int totalH = style.iconH() + Math.max(0, visibleRows - 1) * stepY;
+            int topY = bottomY - totalH;
+            drawCooldownBarVertical(guiGraphics, baseX - 2, topY, totalH, style);
         }
     }
 
@@ -97,30 +123,32 @@ public class StaminaHudOverlay {
             LocalPlayer player,
             GuiGraphics guiGraphics,
             ClientConfig.HudPosition position,
-            HudTextureRegistry.ResolvedIcon icon,
-            int iconW,
-            int iconH,
-            int spacing,
             int maxCharges,
             float partialTick,
-            int rgb,
-            float opacity,
-            boolean tintSingle
+            RenderStyle style
     ) {
         int screenWidth = guiGraphics.guiWidth();
         int screenHeight = guiGraphics.guiHeight();
-        int stepX = Math.max(2, iconW + spacing);
-        int totalWidth = iconW + Math.max(0, maxCharges - 1) * stepX;
+        int stepX = Math.max(2, style.iconW() + style.spacing());
+        int totalWidth = style.iconW() + Math.max(0, maxCharges - 1) * stepX;
         int offsetX = ClientConfig.HUD_OFFSET_X.get();
         int offsetY = ClientConfig.HUD_OFFSET_Y.get();
         boolean hasSurvivalBars = mc.gameMode != null && mc.gameMode.canHurtPlayer();
+        boolean reserveStackSpace = Math.abs(offsetX) <= 20 && Math.abs(offsetY) <= 12;
 
         int startX;
         int baseY;
         switch (position) {
             case ABOVE_HEALTH -> {
                 startX = screenWidth / 2 - 91 + offsetX;
-                baseY = computeHealthBarTop(player, screenHeight, iconH, hasSurvivalBars) + offsetY;
+                if (hasSurvivalBars) {
+                    baseY = screenHeight - mc.gui.leftHeight + 9 - style.iconH() + offsetY;
+                    if (reserveStackSpace) {
+                        mc.gui.leftHeight += style.iconH() + 1;
+                    }
+                } else {
+                    baseY = computeCreativeBottomY(player, screenHeight, style.iconH()) + offsetY;
+                }
             }
             case BELOW_CROSSHAIR -> {
                 startX = (screenWidth - totalWidth) / 2 + offsetX;
@@ -128,48 +156,31 @@ public class StaminaHudOverlay {
             }
             default -> {
                 startX = screenWidth / 2 + 91 - totalWidth + offsetX;
-                baseY = computeFoodBarTop(player, screenHeight, iconH, hasSurvivalBars) + offsetY;
+                if (hasSurvivalBars) {
+                    baseY = screenHeight - mc.gui.rightHeight + 9 - style.iconH() + offsetY;
+                    if (reserveStackSpace) {
+                        mc.gui.rightHeight += style.iconH() + 1;
+                    }
+                } else {
+                    baseY = computeCreativeBottomY(player, screenHeight, style.iconH()) + offsetY;
+                }
             }
         }
 
         for (int i = 0; i < maxCharges; i++) {
             int drawX = startX + i * stepX;
             float fill = ClientStaminaData.getChargeFill(i, partialTick);
-            drawCharge(guiGraphics, icon, drawX, baseY, iconW, iconH, fill, false, rgb, opacity, tintSingle);
+            drawCharge(guiGraphics, drawX, baseY, fill, false, style);
+        }
+
+        if (style.cooldownProgress() > 0.0F) {
+            drawCooldownBarHorizontal(guiGraphics, startX, baseY - 2, totalWidth, style);
         }
     }
 
-    private static int computeHealthBarTop(LocalPlayer player, int screenHeight, int iconH, boolean hasSurvivalBars) {
-        if (!hasSurvivalBars) {
-            return screenHeight - 25 - iconH;
-        }
-        float maxHealth = Math.max(player.getMaxHealth(), (float) Mth.ceil(player.getHealth()));
-        int absorb = Mth.ceil(player.getAbsorptionAmount());
-        int totalHearts = Math.max(1, Mth.ceil((maxHealth + absorb) / 2.0F));
-        int rows = Mth.ceil(totalHearts / 10.0F);
-        int rowHeight = Math.max(10 - (rows - 2), 3);
-
-        int topBarY = screenHeight - 39 - (rows - 1) * rowHeight;
-        if (player.getArmorValue() > 0) {
-            topBarY -= 10;
-        }
-        return topBarY - 1 - iconH;
-    }
-
-    private static int computeFoodBarTop(LocalPlayer player, int screenHeight, int iconH, boolean hasSurvivalBars) {
-        if (!hasSurvivalBars) {
-            return screenHeight - 25 - iconH;
-        }
-        int rows = 1;
-        if (player.getVehicle() instanceof LivingEntity mount && mount.showVehicleHealth()) {
-            int mountHearts = Mth.ceil(mount.getMaxHealth() / 2.0F);
-            rows = Mth.clamp(Mth.ceil(mountHearts / 10.0F), 1, 3);
-        }
-        if (player.isUnderWater() || player.getAirSupply() < player.getMaxAirSupply()) {
-            rows += 1;
-        }
-        int topBarY = screenHeight - 39 - (rows - 1) * 10;
-        return topBarY - 1 - iconH;
+    private static int computeCreativeBottomY(LocalPlayer player, int screenHeight, int iconH) {
+        int baseOffset = player.jumpableVehicle() != null ? 33 : 25;
+        return screenHeight - baseOffset - iconH;
     }
 
     private static int resolveHeight(HudTextureRegistry.ResolvedIcon icon, boolean vertical) {
@@ -194,19 +205,15 @@ public class StaminaHudOverlay {
 
     private static void drawCharge(
             GuiGraphics graphics,
-            HudTextureRegistry.ResolvedIcon icon,
             int x,
             int y,
-            int w,
-            int h,
             float fill,
             boolean verticalFill,
-            int rgb,
-            float opacity,
-            boolean tintSingle
+            RenderStyle style
     ) {
+        HudTextureRegistry.ResolvedIcon icon = style.icon();
         if (icon == null) {
-            drawFallbackBar(graphics, x, y, w, h, fill, verticalFill, rgb, opacity);
+            drawFallbackBar(graphics, x, y, fill, verticalFill, style);
             return;
         }
 
@@ -214,13 +221,12 @@ public class StaminaHudOverlay {
         RenderSystem.defaultBlendFunc();
 
         if (icon.isLayered()) {
-            drawLayeredTexture(graphics, icon.background(), icon.foreground(), x, y, w, h, fill, verticalFill, rgb, opacity);
+            drawLayeredTexture(graphics, icon.background(), icon.foreground(), x, y, fill, verticalFill, style);
         } else {
-            drawSingleTexture(graphics, icon.foreground(), x, y, w, h, fill, verticalFill, rgb, opacity, tintSingle);
+            drawSingleTexture(graphics, icon.foreground(), x, y, fill, verticalFill, style);
         }
 
         graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.disableBlend();
     }
 
     private static void drawLayeredTexture(
@@ -229,22 +235,23 @@ public class StaminaHudOverlay {
             HudTextureRegistry.TextureEntry fg,
             int x,
             int y,
-            int w,
-            int h,
             float fill,
             boolean verticalFill,
-            int rgb,
-            float opacity
+            RenderStyle style
     ) {
+        int w = style.iconW();
+        int h = style.iconH();
+        float opacity = style.opacity();
+
         graphics.setColor(1.0F, 1.0F, 1.0F, opacity);
         graphics.blit(bg.id(), x, y, w, h, 0.0F, 0.0F, bg.width(), bg.height(), bg.width(), bg.height());
 
         if (fill >= 0.999F) {
-            applyRgbColor(graphics, rgb, opacity);
+            applyRgbColor(graphics, style.rgb(), opacity);
             graphics.blit(fg.id(), x, y, w, h, 0.0F, 0.0F, fg.width(), fg.height(), fg.width(), fg.height());
         } else if (fill > 0.0F) {
             enableClip(graphics, x, y, w, h, fill, verticalFill);
-            applyRgbColor(graphics, rgb, 0.80F * opacity);
+            applyRgbColor(graphics, style.rgb(), 0.80F * opacity);
             graphics.blit(fg.id(), x, y, w, h, 0.0F, 0.0F, fg.width(), fg.height(), fg.width(), fg.height());
             graphics.disableScissor();
         }
@@ -255,28 +262,28 @@ public class StaminaHudOverlay {
             HudTextureRegistry.TextureEntry tex,
             int x,
             int y,
-            int w,
-            int h,
             float fill,
             boolean verticalFill,
-            int rgb,
-            float opacity,
-            boolean tintSingle
+            RenderStyle style
     ) {
+        int w = style.iconW();
+        int h = style.iconH();
+        float opacity = style.opacity();
+
         graphics.setColor(0.18F, 0.20F, 0.25F, 0.45F * opacity);
         graphics.blit(tex.id(), x, y, w, h, 0.0F, 0.0F, tex.width(), tex.height(), tex.width(), tex.height());
 
         if (fill >= 0.999F) {
-            if (tintSingle) {
-                applyRgbColor(graphics, rgb, opacity);
+            if (style.tintSingle() || style.flashProgress() > 0.0F) {
+                applyRgbColor(graphics, style.rgb(), opacity);
             } else {
                 graphics.setColor(1.0F, 1.0F, 1.0F, opacity);
             }
             graphics.blit(tex.id(), x, y, w, h, 0.0F, 0.0F, tex.width(), tex.height(), tex.width(), tex.height());
         } else if (fill > 0.0F) {
             enableClip(graphics, x, y, w, h, fill, verticalFill);
-            if (tintSingle) {
-                applyRgbColor(graphics, rgb, 0.78F * opacity);
+            if (style.tintSingle() || style.flashProgress() > 0.0F) {
+                applyRgbColor(graphics, style.rgb(), 0.78F * opacity);
             } else {
                 graphics.setColor(0.80F, 0.80F, 0.80F, 0.85F * opacity);
             }
@@ -289,16 +296,19 @@ public class StaminaHudOverlay {
             GuiGraphics graphics,
             int x,
             int y,
-            int w,
-            int h,
             float fill,
             boolean verticalFill,
-            int rgb,
-            float opacity
+            RenderStyle style
     ) {
-        // 1px dark Minecraft-style pixel border
+        int w = style.iconW();
+        int h = style.iconH();
+        float opacity = style.opacity();
+
+        int borderRgb = style.flashProgress() > 0.0F
+                ? blendRgb(0x090C12, PERFECT_FLASH_RGB, style.flashProgress() * 0.60F)
+                : 0x090C12;
         int borderAlpha = Math.clamp(Math.round(0xD8 * opacity), 0, 255);
-        int borderColor = (borderAlpha << 24) | 0x090C12;
+        int borderColor = (borderAlpha << 24) | borderRgb;
         graphics.fill(x, y, x + w, y + 1, borderColor);
         graphics.fill(x, y + h - 1, x + w, y + h, borderColor);
         graphics.fill(x, y + 1, x + 1, y + h - 1, borderColor);
@@ -319,8 +329,8 @@ public class StaminaHudOverlay {
 
         boolean full = fill >= 0.999F;
         int fillAlpha = Math.clamp(Math.round((full ? 0xF2 : 0xB8) * opacity), 0, 255);
-        int fillColor = (fillAlpha << 24) | rgb;
-        int highlightColor = (fillAlpha << 24) | lightenRgb(rgb, 0.28F);
+        int fillColor = (fillAlpha << 24) | style.rgb();
+        int highlightColor = (fillAlpha << 24) | blendRgb(style.rgb(), 0xFFFFFF, 0.28F);
 
         if (verticalFill) {
             int fillH = full ? innerH : Math.max(1, Math.round(fill * innerH));
@@ -338,13 +348,56 @@ public class StaminaHudOverlay {
         }
     }
 
-    private static int lightenRgb(int rgb, float factor) {
-        int r = (rgb >> 16) & 0xFF;
-        int g = (rgb >> 8) & 0xFF;
-        int b = rgb & 0xFF;
-        r = Math.min(255, Math.round(r + (255 - r) * factor));
-        g = Math.min(255, Math.round(g + (255 - g) * factor));
-        b = Math.min(255, Math.round(b + (255 - b) * factor));
+    private static void drawCooldownBarHorizontal(
+            GuiGraphics graphics,
+            int x,
+            int y,
+            int totalWidth,
+            RenderStyle style
+    ) {
+        if (totalWidth <= 0) {
+            return;
+        }
+        int trackAlpha = Math.clamp(Math.round(0x88 * style.opacity()), 0, 255);
+        graphics.fill(x, y, x + totalWidth, y + 1, (trackAlpha << 24) | 0x090C12);
+
+        int barW = Math.max(1, Math.round(totalWidth * style.cooldownProgress()));
+        int fillAlpha = Math.clamp(Math.round(0xCC * style.opacity()), 0, 255);
+        int barRgb = blendRgb(style.rgb(), 0xFFFFFF, 0.35F);
+        graphics.fill(x, y, x + barW, y + 1, (fillAlpha << 24) | barRgb);
+    }
+
+    private static void drawCooldownBarVertical(
+            GuiGraphics graphics,
+            int x,
+            int topY,
+            int totalHeight,
+            RenderStyle style
+    ) {
+        if (totalHeight <= 0) {
+            return;
+        }
+        int trackAlpha = Math.clamp(Math.round(0x88 * style.opacity()), 0, 255);
+        graphics.fill(x, topY, x + 1, topY + totalHeight, (trackAlpha << 24) | 0x090C12);
+
+        int barH = Math.max(1, Math.round(totalHeight * style.cooldownProgress()));
+        int fillAlpha = Math.clamp(Math.round(0xCC * style.opacity()), 0, 255);
+        int barRgb = blendRgb(style.rgb(), 0xFFFFFF, 0.35F);
+        int barTop = topY + totalHeight - barH;
+        graphics.fill(x, barTop, x + 1, topY + totalHeight, (fillAlpha << 24) | barRgb);
+    }
+
+    private static int blendRgb(int fromRgb, int toRgb, float factor) {
+        float clamped = Mth.clamp(factor, 0.0F, 1.0F);
+        int r1 = (fromRgb >> 16) & 0xFF;
+        int g1 = (fromRgb >> 8) & 0xFF;
+        int b1 = fromRgb & 0xFF;
+        int r2 = (toRgb >> 16) & 0xFF;
+        int g2 = (toRgb >> 8) & 0xFF;
+        int b2 = toRgb & 0xFF;
+        int r = Math.round(Mth.lerp(clamped, r1, r2));
+        int g = Math.round(Mth.lerp(clamped, g1, g2));
+        int b = Math.round(Mth.lerp(clamped, b1, b2));
         return (r << 16) | (g << 8) | b;
     }
 
@@ -363,5 +416,18 @@ public class StaminaHudOverlay {
         float g = ((rgb >> 8) & 0xFF) / 255.0F;
         float b = (rgb & 0xFF) / 255.0F;
         graphics.setColor(r, g, b, alpha);
+    }
+
+    private record RenderStyle(
+            HudTextureRegistry.ResolvedIcon icon,
+            int iconW,
+            int iconH,
+            int spacing,
+            int rgb,
+            float opacity,
+            boolean tintSingle,
+            float cooldownProgress,
+            float flashProgress
+    ) {
     }
 }

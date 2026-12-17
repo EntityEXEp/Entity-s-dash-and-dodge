@@ -1,0 +1,57 @@
+{
+  "dodge_roll": {
+    "subtitle": "subtitles.entitys_dodge.dodge_roll",
+    "sounds": [
+      {
+        "name": "minecraft:entity.player.attack.sweep",
+        "type": "event",
+        "pitch": 1.15,
+        "volume": 0.9
+      }
+    ]
+  },
+  "dodge_dash": {
+    "subtitle": "subtitles.entitys_dodge.dodge_dash",
+    "sounds": [
+      {
+        "name": "minecraft:entity.player.attack.sweep",
+        "type": "event",
+        "pitch": 1.38,
+        "volume": 0.9
+      }
+    ]
+  },
+  "dodge_air": {
+    "subtitle": "subtitles.entitys_dodge.dodge_air",
+    "sounds": [
+      {
+        "name": "minecraft:entity.player.attack.sweep",
+        "type": "event",
+        "pitch": 1.5,
+        "volume": 0.85
+      }
+    ]
+  },
+  "dodge_water": {
+    "subtitle": "subtitles.entitys_dodge.dodge_water",
+    "sounds": [
+      {
+        "name": "minecraft:entity.generic.swim",
+        "type": "event",
+        "pitch": 1.1,
+        "volume": 0.95
+      }
+    ]
+  },
+  "perfect_dodge": {
+    "subtitle": "subtitles.entitys_dodge.perfect_dodge",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.chime",
+        "type": "event",
+        "pitch": 1.4,
+        "volume": 1.0
+      }
+    ]
+  }
+}

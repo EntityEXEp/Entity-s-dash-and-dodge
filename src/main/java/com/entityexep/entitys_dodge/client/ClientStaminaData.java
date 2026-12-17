@@ -1,8 +1,12 @@
 package com.entityexep.entitys_dodge.client;
 
+import com.entityexep.entitys_dodge.Config;
+import com.entityexep.entitys_dodge.network.StaminaSyncPayload;
 import net.minecraft.util.Mth;
 
-public class ClientStaminaData {
+public final class ClientStaminaData {
+    private static final int PERFECT_FLASH_DURATION_TICKS = 10;
+
     private static boolean initialized = false;
     private static int charges = 3;
     private static int maxCharges = 3;
@@ -11,50 +15,76 @@ public class ClientStaminaData {
     private static int regenNeededTicks = 35;
     private static int delayTicks = 0;
 
-    // Gameplay rules synced from the server's COMMON config
-    private static int cooldownTicks = 23;
-    private static int blockDodgeHungerThreshold = 0;
-    private static boolean infiniteStaminaInCreative = false;
-    private static boolean allowInAir = true;
-    private static boolean allowInWater = true;
-    private static boolean backstepWhenStill = true;
+    private static int cooldownTicks = 0;
+    private static int prevCooldownTicks = 0;
+    private static int cooldownMaxTicks = 23;
+
+    private static int perfectFlashTicks = 0;
+    private static int prevPerfectFlashTicks = 0;
+
+    private static Config.Snapshot serverConfig = Config.defaultsSnapshot();
+    private static boolean worldOverrideActive = false;
 
     private ClientStaminaData() {
     }
 
     public static void updateFromServer(
-            int newCharges,
-            int newMaxCharges,
-            int newRegenTicks,
-            int newRegenNeededTicks,
-            int newDelayTicks
+            StaminaSyncPayload.StaminaState stamina,
+            StaminaSyncPayload.CooldownState cooldown,
+            boolean perfectDodgeFlash
     ) {
         initialized = true;
-        maxCharges = Math.max(1, newMaxCharges);
-        charges = Math.clamp(newCharges, 0, maxCharges);
-        regenTicks = Math.max(0, newRegenTicks);
+        maxCharges = Math.max(1, stamina.maxCharges());
+        charges = Math.clamp(stamina.charges(), 0, maxCharges);
+        regenTicks = Math.max(0, stamina.regenTicks());
         prevRegenTicks = regenTicks;
-        regenNeededTicks = Math.max(1, newRegenNeededTicks);
-        delayTicks = Math.max(0, newDelayTicks);
+        regenNeededTicks = Math.max(1, stamina.regenNeededTicks());
+        delayTicks = Math.max(0, stamina.delayTicks());
+
+        cooldownTicks = Math.max(0, cooldown.ticks());
+        prevCooldownTicks = cooldownTicks;
+        cooldownMaxTicks = Math.max(1, cooldown.maxTicks());
+
+        if (perfectDodgeFlash) {
+            perfectFlashTicks = PERFECT_FLASH_DURATION_TICKS;
+            prevPerfectFlashTicks = PERFECT_FLASH_DURATION_TICKS;
+        }
     }
 
-    public static void updateServerRules(
-            int newCooldownTicks,
-            int newBlockDodgeHungerThreshold,
-            boolean newInfiniteInCreative,
-            boolean newAllowInAir,
-            boolean newAllowInWater,
-            boolean newBackstepWhenStill
-    ) {
-        cooldownTicks = Math.max(1, newCooldownTicks);
-        blockDodgeHungerThreshold = Math.clamp(newBlockDodgeHungerThreshold, 0, 20);
-        infiniteStaminaInCreative = newInfiniteInCreative;
-        allowInAir = newAllowInAir;
-        allowInWater = newAllowInWater;
-        backstepWhenStill = newBackstepWhenStill;
+    public static void updateServerRules(Config.Snapshot snapshot, boolean overrideActive) {
+        serverConfig = snapshot != null ? snapshot : Config.defaultsSnapshot();
+        worldOverrideActive = overrideActive;
+    }
+
+    public static void onPredictedDodge(int cooldownDurationTicks, boolean infinite) {
+        cooldownMaxTicks = Math.max(1, cooldownDurationTicks);
+        cooldownTicks = cooldownMaxTicks;
+        prevCooldownTicks = cooldownTicks;
+
+        if (!infinite && initialized) {
+            boolean wasFull = charges >= maxCharges;
+            if (charges > 0) {
+                charges--;
+            }
+            if (serverConfig.resetRegenOnDodge() || wasFull) {
+                regenTicks = 0;
+                prevRegenTicks = 0;
+            }
+            delayTicks = serverConfig.getStaminaRegenDelayTicks();
+        }
     }
 
     public static void tick() {
+        prevCooldownTicks = cooldownTicks;
+        if (cooldownTicks > 0) {
+            cooldownTicks--;
+        }
+
+        prevPerfectFlashTicks = perfectFlashTicks;
+        if (perfectFlashTicks > 0) {
+            perfectFlashTicks--;
+        }
+
         if (!initialized) {
             return;
         }
@@ -67,12 +97,8 @@ public class ClientStaminaData {
         }
 
         if (charges < maxCharges) {
-            regenTicks++;
-            if (regenTicks >= regenNeededTicks) {
-                charges++;
-                regenTicks = 0;
-                prevRegenTicks = 0;
-            }
+            // Cap visual prediction just before completion and let the server grant the actual charge
+            regenTicks = Math.clamp(regenTicks + 1, 0, Math.max(0, regenNeededTicks - 1));
         } else {
             regenTicks = 0;
             prevRegenTicks = 0;
@@ -87,12 +113,21 @@ public class ClientStaminaData {
         prevRegenTicks = 0;
         regenNeededTicks = 35;
         delayTicks = 0;
-        cooldownTicks = 23;
-        blockDodgeHungerThreshold = 0;
-        infiniteStaminaInCreative = false;
-        allowInAir = true;
-        allowInWater = true;
-        backstepWhenStill = true;
+        cooldownTicks = 0;
+        prevCooldownTicks = 0;
+        cooldownMaxTicks = 23;
+        perfectFlashTicks = 0;
+        prevPerfectFlashTicks = 0;
+        serverConfig = Config.defaultsSnapshot();
+        worldOverrideActive = false;
+    }
+
+    public static Config.Snapshot getServerConfig() {
+        return serverConfig;
+    }
+
+    public static boolean isWorldOverrideActive() {
+        return worldOverrideActive;
     }
 
     public static boolean isInitialized() {
@@ -108,7 +143,7 @@ public class ClientStaminaData {
     }
 
     public static boolean isFull() {
-        return charges >= maxCharges;
+        return charges >= maxCharges && cooldownTicks <= 0;
     }
 
     public static boolean hasCharge() {
@@ -119,28 +154,20 @@ public class ClientStaminaData {
         return delayTicks > 0;
     }
 
-    public static int getCooldownTicks() {
-        return cooldownTicks;
+    public static float getCooldownProgress(float partialTick) {
+        if (cooldownTicks <= 0 && prevCooldownTicks <= 0) {
+            return 0.0F;
+        }
+        float smooth = Mth.lerp(partialTick, prevCooldownTicks, cooldownTicks);
+        return Mth.clamp(smooth / Math.max(1, cooldownMaxTicks), 0.0F, 1.0F);
     }
 
-    public static int getBlockDodgeHungerThreshold() {
-        return blockDodgeHungerThreshold;
-    }
-
-    public static boolean isInfiniteStaminaInCreative() {
-        return infiniteStaminaInCreative;
-    }
-
-    public static boolean isAirDodgeAllowed() {
-        return allowInAir;
-    }
-
-    public static boolean isWaterDodgeAllowed() {
-        return allowInWater;
-    }
-
-    public static boolean isBackstepWhenStill() {
-        return backstepWhenStill;
+    public static float getPerfectFlashProgress(float partialTick) {
+        if (perfectFlashTicks <= 0 && prevPerfectFlashTicks <= 0) {
+            return 0.0F;
+        }
+        float smooth = Mth.lerp(partialTick, prevPerfectFlashTicks, perfectFlashTicks);
+        return Mth.clamp(smooth / PERFECT_FLASH_DURATION_TICKS, 0.0F, 1.0F);
     }
 
     public static float getChargeFill(int index, float partialTick) {
@@ -149,9 +176,9 @@ public class ClientStaminaData {
         }
         if (index == charges && regenNeededTicks > 0) {
             float smooth = (delayTicks == 0 && regenTicks >= prevRegenTicks)
-                    ? Mth.lerp(partialTick, (float) prevRegenTicks, (float) regenTicks)
-                    : (float) regenTicks;
-            return Mth.clamp(smooth / (float) regenNeededTicks, 0.0F, 1.0F);
+                    ? Mth.lerp(partialTick, prevRegenTicks, regenTicks)
+                    : regenTicks;
+            return Mth.clamp(smooth / regenNeededTicks, 0.0F, 0.99F);
         }
         return 0.0F;
     }

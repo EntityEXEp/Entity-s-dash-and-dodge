@@ -1,6 +1,5 @@
 package com.entityexep.entitys_dodge;
 
-import org.lwjgl.glfw.GLFW;
 import com.entityexep.entitys_dodge.client.ClientConfig;
 import com.entityexep.entitys_dodge.client.ClientDodgeHandler;
 import com.entityexep.entitys_dodge.client.ClientStaminaData;
@@ -9,7 +8,6 @@ import com.entityexep.entitys_dodge.client.DodgeCameraHandler;
 import com.entityexep.entitys_dodge.client.DodgeConfigScreen;
 import com.entityexep.entitys_dodge.client.HudTextureRegistry;
 import com.entityexep.entitys_dodge.client.StaminaHudOverlay;
-import com.entityexep.entitys_dodge.network.DodgeRequestPayload;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -20,6 +18,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
@@ -30,7 +29,7 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.Lazy;
-import net.neoforged.neoforge.network.PacketDistributor;
+import org.lwjgl.glfw.GLFW;
 
 @Mod(value = EntitysDodge.MODID, dist = Dist.CLIENT)
 public class EntitysDodgeClient {
@@ -43,19 +42,29 @@ public class EntitysDodgeClient {
             "key.categories.entitys_dodge"
     ));
 
+    private static final int[] TAP_FORWARD = {1, -1, 0, 0};
+    private static final int[] TAP_STRAFE = {0, 0, 1, -1};
+    private static final boolean[] WAS_MOVEMENT_DOWN = new boolean[4];
+    private static final int[] LAST_TAP_TICK = {-100, -100, -100, -100};
+    private static int inputTickCounter = 0;
+
     public EntitysDodgeClient(IEventBus modEventBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         container.registerExtensionPoint(IConfigScreenFactory.class, (modContainer, parent) -> new DodgeConfigScreen(parent));
 
-        DodgeAnimationHandler.init();
-
+        modEventBus.addListener(EntitysDodgeClient::onClientSetup);
         modEventBus.addListener(EntitysDodgeClient::registerKeyMappings);
         modEventBus.addListener(EntitysDodgeClient::registerGuiLayers);
         modEventBus.addListener(EntitysDodgeClient::registerClientReloadListeners);
 
         NeoForge.EVENT_BUS.addListener(EntitysDodgeClient::onClientTickPost);
+        NeoForge.EVENT_BUS.addListener(EntitysDodgeClient::onClientClone);
         NeoForge.EVENT_BUS.addListener(EntitysDodgeClient::onClientLoggingOut);
         NeoForge.EVENT_BUS.addListener(DodgeCameraHandler::onComputeCameraAngles);
+    }
+
+    private static void onClientSetup(FMLClientSetupEvent event) {
+        event.enqueueWork(DodgeAnimationHandler::init);
     }
 
     private static void registerKeyMappings(RegisterKeyMappingsEvent event) {
@@ -70,9 +79,15 @@ public class EntitysDodgeClient {
         event.registerReloadListener((ResourceManagerReloadListener) HudTextureRegistry::reload);
     }
 
+    private static void onClientClone(ClientPlayerNetworkEvent.Clone event) {
+        ClientDodgeHandler.clear();
+        clearDoubleTapState();
+    }
+
     private static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientStaminaData.clear();
         ClientDodgeHandler.clear();
+        clearDoubleTapState();
     }
 
     private static void onClientTickPost(ClientTickEvent.Post event) {
@@ -91,45 +106,74 @@ public class EntitysDodgeClient {
             while (DODGE_KEY.get().consumeClick()) {
                 // Drain queued key presses while paused or inside a GUI screen
             }
+            clearDoubleTapState();
             return;
         }
 
+        inputTickCounter++;
+
         boolean triggered = false;
         while (DODGE_KEY.get().consumeClick()) {
-            if (!triggered && canAttemptDodge(player)) {
+            if (!triggered) {
                 int forward = Math.round(Math.signum(player.input.forwardImpulse));
                 int strafe = Math.round(Math.signum(player.input.leftImpulse));
-                if (forward != 0 || strafe != 0 || ClientStaminaData.isBackstepWhenStill()) {
-                    ClientDodgeHandler.markDodgeRequested();
-                    PacketDistributor.sendToServer(new DodgeRequestPayload(forward, strafe));
+                if (ClientDodgeHandler.tryInitiateDodge(player, forward, strafe)) {
                     triggered = true;
                 }
             }
         }
+
+        if (!triggered) {
+            handleDoubleTapInput(mc, player);
+        } else {
+            syncMovementKeyDownStates(mc);
+        }
     }
 
-    private static boolean canAttemptDodge(LocalPlayer player) {
-        if (ClientDodgeHandler.isDodgeBlocked()) {
-            return false;
+    private static void handleDoubleTapInput(Minecraft mc, LocalPlayer player) {
+        if (!ClientConfig.ENABLE_DOUBLE_TAP_DODGE.getAsBoolean()) {
+            clearDoubleTapState();
+            return;
         }
-        boolean infinite = player.isCreative() && ClientStaminaData.isInfiniteStaminaInCreative();
-        if (!infinite && !ClientStaminaData.hasCharge()) {
-            return false;
+
+        KeyMapping[] keys = getMovementKeys(mc);
+        int windowTicks = ClientConfig.DOUBLE_TAP_WINDOW_TICKS.get();
+
+        for (int i = 0; i < keys.length; i++) {
+            boolean down = keys[i].isDown();
+            if (down && !WAS_MOVEMENT_DOWN[i]) {
+                if (inputTickCounter - LAST_TAP_TICK[i] <= windowTicks
+                        && ClientDodgeHandler.tryInitiateDodge(player, TAP_FORWARD[i], TAP_STRAFE[i])) {
+                    LAST_TAP_TICK[i] = -100;
+                    WAS_MOVEMENT_DOWN[i] = true;
+                    break;
+                }
+                LAST_TAP_TICK[i] = inputTickCounter;
+            }
+            WAS_MOVEMENT_DOWN[i] = down;
         }
-        boolean inWater = player.isInWater();
-        if (!player.isAlive()
-                || player.isSpectator()
-                || player.isPassenger()
-                || player.isSleeping()
-                || player.getAbilities().flying
-                || player.isFallFlying()
-                || player.onClimbable()
-                || player.isInLava()) {
-            return false;
+    }
+
+    private static void syncMovementKeyDownStates(Minecraft mc) {
+        KeyMapping[] keys = getMovementKeys(mc);
+        for (int i = 0; i < keys.length; i++) {
+            WAS_MOVEMENT_DOWN[i] = keys[i].isDown();
         }
-        if (inWater) {
-            return ClientStaminaData.isWaterDodgeAllowed();
+    }
+
+    private static KeyMapping[] getMovementKeys(Minecraft mc) {
+        return new KeyMapping[]{
+                mc.options.keyUp,
+                mc.options.keyDown,
+                mc.options.keyLeft,
+                mc.options.keyRight
+        };
+    }
+
+    private static void clearDoubleTapState() {
+        for (int i = 0; i < 4; i++) {
+            WAS_MOVEMENT_DOWN[i] = false;
+            LAST_TAP_TICK[i] = -100;
         }
-        return player.onGround() || ClientStaminaData.isAirDodgeAllowed();
     }
 }

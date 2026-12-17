@@ -1,13 +1,12 @@
 package com.entityexep.entitys_dodge.network;
 
 import com.entityexep.entitys_dodge.EntitysDodge;
-import com.entityexep.entitys_dodge.client.DodgeAnimationHandler;
+import com.entityexep.entitys_dodge.api.DodgeType;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record DodgeAnimSyncPayload(
         int entityId,
@@ -30,7 +29,8 @@ public record DodgeAnimSyncPayload(
         return TYPE;
     }
 
-    public static void handleOnClient(DodgeAnimSyncPayload payload, IPayloadContext context) {
-        DodgeAnimationHandler.playRemoteDodge(payload.entityId(), payload.dodgeTypeOrdinal(), payload.swimming());
+    public DodgeType dodgeType() {
+        DodgeType[] values = DodgeType.values();
+        return values[Math.clamp(dodgeTypeOrdinal, 0, values.length - 1)];
     }
 }

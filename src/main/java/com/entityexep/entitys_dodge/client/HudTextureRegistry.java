@@ -7,14 +7,17 @@ import java.io.InputStream;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 
-public class HudTextureRegistry {
+public final class HudTextureRegistry {
     private static final String GUI_PREFIX = "textures/gui/";
     private static final Map<String, TextureEntry> TEXTURES = new TreeMap<>();
+    private static final Map<ResourceLocation, TextureEntry> EXTERNAL_CACHE = new TreeMap<>();
 
     private static boolean vertCached = false;
     private static String cachedVertRaw = null;
@@ -29,6 +32,7 @@ public class HudTextureRegistry {
 
     public static synchronized void reload(ResourceManager resourceManager) {
         TEXTURES.clear();
+        EXTERNAL_CACHE.clear();
         vertCached = false;
         cachedVertRaw = null;
         cachedVertIcon = null;
@@ -48,11 +52,9 @@ public class HudTextureRegistry {
                 continue;
             }
             String key = path.substring(GUI_PREFIX.length(), path.length() - 4).toLowerCase(Locale.ROOT);
-            try (InputStream stream = entry.getValue().open();
-                 NativeImage image = NativeImage.read(stream)) {
-                TEXTURES.put(key, new TextureEntry(id, image.getWidth(), image.getHeight()));
-            } catch (IOException ex) {
-                EntitysDodge.LOGGER.warn("Failed to read HUD texture dimensions for {}", id, ex);
+            TextureEntry loaded = readTextureEntry(id, entry.getValue());
+            if (loaded != null) {
+                TEXTURES.put(key, loaded);
             }
         }
     }
@@ -81,19 +83,96 @@ public class HudTextureRegistry {
     }
 
     private static ResolvedIcon computeResolved(String requestedName, boolean vertical) {
-        if (TEXTURES.isEmpty()) {
-            return null;
-        }
-
         String name = normalizeName(requestedName);
         if (!name.isEmpty() && !"auto".equals(name)) {
-            ResolvedIcon specific = resolveNamed(name, vertical);
-            if (specific != null) {
-                return specific;
+            if (name.contains(":")) {
+                ResolvedIcon namespaced = resolveNamespaced(name, vertical);
+                if (namespaced != null) {
+                    return namespaced;
+                }
+            } else {
+                ResolvedIcon specific = resolveNamed(name, vertical);
+                if (specific != null) {
+                    return specific;
+                }
             }
         }
 
+        if (TEXTURES.isEmpty()) {
+            return null;
+        }
         return resolveAuto(vertical);
+    }
+
+    private static ResolvedIcon resolveNamespaced(String rawName, boolean vertical) {
+        ResourceLocation parsed = ResourceLocation.tryParse(rawName);
+        if (parsed == null) {
+            return null;
+        }
+        if (parsed.getNamespace().equals(EntitysDodge.MODID)) {
+            String path = parsed.getPath();
+            if (path.startsWith(GUI_PREFIX)) {
+                path = path.substring(GUI_PREFIX.length());
+            }
+            return resolveNamed(path, vertical);
+        }
+
+        String basePath = parsed.getPath();
+        if (!basePath.startsWith("textures/")) {
+            basePath = GUI_PREFIX + basePath;
+        }
+
+        ResourceManager manager = Minecraft.getInstance().getResourceManager();
+        String dirSuffix = vertical ? "_up" : "_right";
+
+        ResolvedIcon directionalPair = tryExternalPair(manager, parsed.getNamespace(), basePath + dirSuffix);
+        if (directionalPair != null) {
+            return directionalPair;
+        }
+        ResolvedIcon genericPair = tryExternalPair(manager, parsed.getNamespace(), basePath);
+        if (genericPair != null) {
+            return genericPair;
+        }
+
+        TextureEntry directionalSingle = loadExternalTexture(manager, parsed.getNamespace(), basePath + dirSuffix + ".png");
+        if (directionalSingle != null) {
+            return new ResolvedIcon(null, directionalSingle);
+        }
+        TextureEntry genericSingle = loadExternalTexture(manager, parsed.getNamespace(), basePath + ".png");
+        return genericSingle != null ? new ResolvedIcon(null, genericSingle) : null;
+    }
+
+    private static ResolvedIcon tryExternalPair(ResourceManager manager, String namespace, String basePath) {
+        TextureEntry bg = loadExternalTexture(manager, namespace, basePath + "_bg.png");
+        TextureEntry fill = loadExternalTexture(manager, namespace, basePath + "_fill.png");
+        if (bg != null && fill != null) {
+            return new ResolvedIcon(bg, fill);
+        }
+        return null;
+    }
+
+    private static TextureEntry loadExternalTexture(ResourceManager manager, String namespace, String path) {
+        ResourceLocation id = ResourceLocation.tryBuild(namespace, path);
+        if (id == null) {
+            return null;
+        }
+        if (EXTERNAL_CACHE.containsKey(id)) {
+            return EXTERNAL_CACHE.get(id);
+        }
+        Optional<Resource> resource = manager.getResource(id);
+        TextureEntry loaded = resource.map(res -> readTextureEntry(id, res)).orElse(null);
+        EXTERNAL_CACHE.put(id, loaded);
+        return loaded;
+    }
+
+    private static TextureEntry readTextureEntry(ResourceLocation id, Resource resource) {
+        try (InputStream stream = resource.open();
+             NativeImage image = NativeImage.read(stream)) {
+            return new TextureEntry(id, image.getWidth(), image.getHeight());
+        } catch (IOException ex) {
+            EntitysDodge.LOGGER.warn("Failed to read HUD texture dimensions for {}", id, ex);
+            return null;
+        }
     }
 
     private static ResolvedIcon resolveNamed(String name, boolean vertical) {

@@ -5,7 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 
-public class DodgeCameraHandler {
+public final class DodgeCameraHandler {
     private static final int SUBTLE_DURATION_TICKS = 8;
     private static final int FULL_ROLL_DURATION_TICKS = 14;
     private static final int SWIM_ROLL_DURATION_TICKS = 10;
@@ -14,6 +14,7 @@ public class DodgeCameraHandler {
     private static DodgeType activeType = DodgeType.DASH_BACK;
     private static int elapsedTicks = 0;
     private static int durationTicks = 0;
+    private static float lastProgress = 0.0F;
     private static boolean active = false;
     private static boolean activeInWater = false;
     private static boolean activeSwimming = false;
@@ -32,6 +33,7 @@ public class DodgeCameraHandler {
         activeInWater = inWater;
         activeSwimming = inWater && swimming;
         elapsedTicks = 0;
+        lastProgress = 0.0F;
 
         if (mode == ClientConfig.CameraMode.FULL_ROLL) {
             if (activeSwimming && dodgeType.isForwardRoll()) {
@@ -69,7 +71,7 @@ public class DodgeCameraHandler {
         }
 
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.isPaused()) {
+        if (mc.player == null) {
             return;
         }
 
@@ -78,8 +80,14 @@ public class DodgeCameraHandler {
             return;
         }
 
-        float partialTick = (float) event.getPartialTick();
-        float progress = Mth.clamp((elapsedTicks + partialTick) / (float) durationTicks, 0.0F, 1.0F);
+        float progress;
+        if (mc.isPaused()) {
+            progress = lastProgress;
+        } else {
+            float partialTick = (float) event.getPartialTick();
+            progress = Mth.clamp((elapsedTicks + partialTick) / durationTicks, 0.0F, 1.0F);
+            lastProgress = progress;
+        }
 
         if (mode == ClientConfig.CameraMode.FULL_ROLL && activeType.isForwardRoll()) {
             if (activeSwimming) {
@@ -112,6 +120,7 @@ public class DodgeCameraHandler {
         activeSwimming = false;
         elapsedTicks = 0;
         durationTicks = 0;
+        lastProgress = 0.0F;
     }
 
     private static float easeFrontRoll(float t) {
