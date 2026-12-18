@@ -488,6 +488,7 @@ public class DodgeConfigScreen extends Screen {
         ));
         addEnumOption("cameraMode", ClientConfig.CAMERA_MODE, ClientConfig.CameraMode.values());
         addBooleanOption("cameraFirstPersonOnly", ClientConfig.CAMERA_FIRST_PERSON_ONLY, this.pendingClientValues, true);
+        addEnumOption("firstPersonAnim", ClientConfig.FIRST_PERSON_ANIM, ClientConfig.FirstPersonAnim.values());
 
         this.list.addItem(new SectionEntry(
                 Component.translatable(CONFIG_KEY_PREFIX + "controls").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
@@ -828,6 +829,8 @@ public class DodgeConfigScreen extends Screen {
             ClientConfig.ARROW_THEME.set(theme);
         } else if (configValue == ClientConfig.CAMERA_MODE && value instanceof ClientConfig.CameraMode mode) {
             ClientConfig.CAMERA_MODE.set(mode);
+        } else if (configValue == ClientConfig.FIRST_PERSON_ANIM && value instanceof ClientConfig.FirstPersonAnim anim) {
+            ClientConfig.FIRST_PERSON_ANIM.set(anim);
         } else if (configValue == ClientConfig.TEXTURE_NAME && value instanceof String s) {
             ClientConfig.TEXTURE_NAME.set(s);
         } else if (configValue == ClientConfig.CUSTOM_COLOR_HEX && value instanceof String s) {
@@ -854,6 +857,7 @@ public class DodgeConfigScreen extends Screen {
                 ClientConfig.HUD_OFFSET_Y,
                 ClientConfig.CAMERA_MODE,
                 ClientConfig.CAMERA_FIRST_PERSON_ONLY,
+                ClientConfig.FIRST_PERSON_ANIM,
                 ClientConfig.ENABLE_DOUBLE_TAP_DODGE,
                 ClientConfig.DOUBLE_TAP_WINDOW_TICKS,
                 ClientConfig.INPUT_BUFFER_TICKS
@@ -1228,7 +1232,7 @@ public class DodgeConfigScreen extends Screen {
         @Override
         protected void applyValue() {
             int val = Math.clamp(
-                    Math.round(this.min + this.value * (this.max - this.min)),
+                    Math.round(this.min + (float) (this.value * (this.max - this.min))),
                     this.min,
                     this.max
             );
@@ -1323,7 +1327,7 @@ public class DodgeConfigScreen extends Screen {
                 int minTicks = Config.secondsToTicks(this.minSeconds);
                 int maxTicks = Config.secondsToTicks(this.maxSeconds);
                 int ticks = Math.clamp(
-                        Math.round(minTicks + this.value * (maxTicks - minTicks)),
+                        Math.round(minTicks + (float) (this.value * (maxTicks - minTicks))),
                         minTicks,
                         maxTicks
                 );

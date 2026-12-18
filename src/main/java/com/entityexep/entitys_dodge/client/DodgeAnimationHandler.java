@@ -115,11 +115,7 @@ public final class DodgeAnimationHandler {
     }
 
     private static ResourceLocation getAnimationId(AbstractClientPlayer player, DodgeType dodgeType, boolean swimming) {
-        Minecraft mc = Minecraft.getInstance();
-        boolean suppressFirstPersonFlip = player == mc.player
-                && mc.options.getCameraType().isFirstPerson()
-                && ClientConfig.CAMERA_MODE.get() != ClientConfig.CameraMode.FULL_ROLL
-                && ModList.get().isLoaded("firstperson");
+        boolean suppressFirstPersonFlip = shouldUseDashInFirstPerson(player);
 
         if (swimming) {
             return switch (dodgeType) {
@@ -134,6 +130,19 @@ public final class DodgeAnimationHandler {
             case DASH_BACK -> ANIM_DASH_BACK;
             case DASH_LEFT -> ANIM_DASH_LEFT;
             case DASH_RIGHT -> ANIM_DASH_RIGHT;
+        };
+    }
+
+    private static boolean shouldUseDashInFirstPerson(AbstractClientPlayer player) {
+        Minecraft mc = Minecraft.getInstance();
+        if (player != mc.player || !mc.options.getCameraType().isFirstPerson()) {
+            return false;
+        }
+        return switch (ClientConfig.FIRST_PERSON_ANIM.get()) {
+            case DASH -> true;
+            case ROLL -> false;
+            case AUTO -> ClientConfig.CAMERA_MODE.get() != ClientConfig.CameraMode.FULL_ROLL
+                    && ModList.get().isLoaded("firstperson");
         };
     }
 }

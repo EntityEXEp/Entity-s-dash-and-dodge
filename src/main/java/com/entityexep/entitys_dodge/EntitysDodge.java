@@ -7,6 +7,7 @@ import com.entityexep.entitys_dodge.network.DodgeRejectPayload;
 import com.entityexep.entitys_dodge.network.DodgeRequestPayload;
 import com.entityexep.entitys_dodge.network.ServerConfigSyncPayload;
 import com.entityexep.entitys_dodge.network.StaminaSyncPayload;
+import com.entityexep.entitys_dodge.network.SwimLeapSyncPayload;
 import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -77,6 +78,11 @@ public class EntitysDodge {
                 DodgeAnimSyncPayload.TYPE,
                 DodgeAnimSyncPayload.STREAM_CODEC,
                 ClientPayloadHandler::handleDodgeAnimSync
+        );
+        registrar.playToClient(
+                SwimLeapSyncPayload.TYPE,
+                SwimLeapSyncPayload.STREAM_CODEC,
+                ClientPayloadHandler::handleSwimLeapSync
         );
     }
 }

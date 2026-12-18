@@ -8,10 +8,16 @@ import com.entityexep.entitys_dodge.network.DodgeConfirmPayload;
 import com.entityexep.entitys_dodge.network.DodgeRequestPayload;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -24,6 +30,8 @@ public final class ClientDodgeHandler {
     private static final int SWIM_LAUNCH_WINDOW_TICKS = 10;
     private static final int SPLASH_BLEND_DURATION_TICKS = 8;
     private static final float SPLASH_BLEND_DURATION_F = 8.0F;
+
+    private static final Map<Integer, RemoteLeapState> REMOTE_LEAPS = new ConcurrentHashMap<>();
 
     private static int clientCooldownTicks = 0;
     private static int pendingRequestTicks = 0;
@@ -45,6 +53,10 @@ public final class ClientDodgeHandler {
     private ClientDodgeHandler() {
     }
 
+    public static boolean isSwimLeaping() {
+        return clientSwimPoseTicks > 0;
+    }
+
     public static boolean requestOrBufferDodge(LocalPlayer player, int forwardInput, int strafeInput) {
         if (player == null) {
             return false;
@@ -63,7 +75,7 @@ public final class ClientDodgeHandler {
 
         boolean infinite = player.isCreative() && settings.infiniteStaminaInCreative();
         boolean hasStamina = infinite || ClientStaminaData.hasCharge();
-        if (isDodgeBlocked() && hasStamina && DodgeRules.canDodgeInState(player, settings)) {
+        if (isDodgeBlocked() && hasStamina && DodgeRules.canDodgeInState(player, settings, isSwimLeaping())) {
             int bufferMax = ClientConfig.INPUT_BUFFER_TICKS.get();
             if (bufferMax > 0) {
                 inputBufferTicks = bufferMax;
@@ -101,7 +113,7 @@ public final class ClientDodgeHandler {
             fwd = -1;
         }
 
-        if (!DodgeRules.canDodgeInState(player, settings)) {
+        if (!DodgeRules.canDodgeInState(player, settings, isSwimLeaping())) {
             if (flashIfUnavailable && DodgeRules.isBlockedByHunger(player, settings)) {
                 ClientStaminaData.triggerEmptyFlash();
             }
@@ -276,6 +288,23 @@ public final class ClientDodgeHandler {
         }
     }
 
+    public static void onSwimLeapSync(int entityId, boolean active) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null && entityId == mc.player.getId()) {
+            return;
+        }
+        if (!active) {
+            REMOTE_LEAPS.remove(entityId);
+            return;
+        }
+        int ttl = Math.max(20, ClientStaminaData.getServerConfig().getSwimLeapPoseTicks() + 10);
+        float initialPitch = 0.0F;
+        if (mc.level != null && mc.level.getEntity(entityId) instanceof AbstractClientPlayer remote) {
+            initialPitch = computeDisplacementPitch(remote);
+        }
+        REMOTE_LEAPS.put(entityId, new RemoteLeapState(initialPitch, initialPitch, ttl));
+    }
+
     public static void onClientTickPost(LocalPlayer player, boolean canConsumeInput) {
         if (clientCooldownTicks > 0) {
             clientCooldownTicks--;
@@ -286,6 +315,7 @@ public final class ClientDodgeHandler {
 
         tickClientSwimPose(player);
         tickSplashBlend(player);
+        tickRemoteLeaps();
         DodgeCameraHandler.tick();
 
         if (!canConsumeInput) {
@@ -301,16 +331,85 @@ public final class ClientDodgeHandler {
         }
     }
 
+    private static void tickRemoteLeaps() {
+        if (REMOTE_LEAPS.isEmpty()) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel level = mc.level;
+        if (level == null) {
+            REMOTE_LEAPS.clear();
+            return;
+        }
+
+        Iterator<Map.Entry<Integer, RemoteLeapState>> it = REMOTE_LEAPS.entrySet().iterator();
+        while (it.hasNext()) {
+            if (!updateRemoteLeapEntry(level, it.next())) {
+                it.remove();
+            }
+        }
+    }
+
+    private static boolean updateRemoteLeapEntry(
+            ClientLevel level,
+            Map.Entry<Integer, RemoteLeapState> entry
+    ) {
+        Entity entity = level.getEntity(entry.getKey());
+        if (!(entity instanceof AbstractClientPlayer remote) || isInvalidRemoteLeap(remote)) {
+            return false;
+        }
+        RemoteLeapState state = entry.getValue();
+        int nextTtl = state.ttlTicks() - 1;
+        if (nextTtl <= 0) {
+            return false;
+        }
+        float nextPitch = computeNextRemotePitch(remote, state.pitch());
+        entry.setValue(new RemoteLeapState(nextPitch, state.pitch(), nextTtl));
+        return true;
+    }
+
+    private static boolean isInvalidRemoteLeap(AbstractClientPlayer remote) {
+        return remote.isRemoved()
+                || !remote.isAlive()
+                || remote.isInWater()
+                || remote.onGround()
+                || remote.isInLava()
+                || remote.isFallFlying()
+                || remote.isAutoSpinAttack();
+    }
+
+    private static float computeNextRemotePitch(AbstractClientPlayer remote, float currentPitch) {
+        double dx = remote.getX() - remote.xo;
+        double dy = remote.getY() - remote.yo;
+        double dz = remote.getZ() - remote.zo;
+        if (dx * dx + dy * dy + dz * dz < 1.0E-5) {
+            return currentPitch;
+        }
+        float target = computePitchFromVector(dx, dy, dz);
+        return Mth.lerp(0.55F, currentPitch, target);
+    }
+
+    private static float computeDisplacementPitch(AbstractClientPlayer remote) {
+        double dx = remote.getX() - remote.xo;
+        double dy = remote.getY() - remote.yo;
+        double dz = remote.getZ() - remote.zo;
+        if (dx * dx + dy * dy + dz * dz < 1.0E-5) {
+            Vec3 vel = remote.getDeltaMovement();
+            return computePitchFromVector(vel.x, vel.y, vel.z);
+        }
+        return computePitchFromVector(dx, dy, dz);
+    }
+
     public static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
         dolphinTiltPushed = false;
         Minecraft mc = Minecraft.getInstance();
         Player player = event.getEntity();
-        if (mc.screen != null || player != mc.player || player.getPose() != Pose.SWIMMING) {
+        if ((player == mc.player && mc.screen != null) || player.getPose() != Pose.SWIMMING) {
             return;
         }
 
         float partialTick = event.getPartialTick();
-        float pitchDeg = resolveTiltAngle(player, partialTick);
+        float pitchDeg = resolveTiltAngle(mc, player, partialTick);
         if (Math.abs(pitchDeg) < 0.25F) {
             return;
         }
@@ -327,12 +426,19 @@ public final class ClientDodgeHandler {
         poseStack.translate(0.0F, -0.3F, 0.0F);
     }
 
-    private static float resolveTiltAngle(Player player, float partialTick) {
-        if (clientSwimAirborne && !player.isInWater() && !player.onGround()) {
-            return Mth.lerp(partialTick, prevArcPitch, arcPitch);
+    private static float resolveTiltAngle(Minecraft mc, Player player, float partialTick) {
+        if (player == mc.player) {
+            if (clientSwimAirborne && !player.isInWater() && !player.onGround()) {
+                return Mth.lerp(partialTick, prevArcPitch, arcPitch);
+            }
+            if (splashBlendTicks > 0 && player.isInWater()) {
+                return Mth.lerp(partialTick, prevSplashBlendOffset, splashBlendOffset);
+            }
+            return 0.0F;
         }
-        if (splashBlendTicks > 0 && player.isInWater()) {
-            return Mth.lerp(partialTick, prevSplashBlendOffset, splashBlendOffset);
+        RemoteLeapState remoteState = REMOTE_LEAPS.get(player.getId());
+        if (remoteState != null && !player.isInWater() && !player.onGround()) {
+            return Mth.lerp(partialTick, remoteState.prevPitch(), remoteState.pitch());
         }
         return 0.0F;
     }
@@ -465,6 +571,7 @@ public final class ClientDodgeHandler {
                 || player.isInLava()
                 || player.getAbilities().flying
                 || player.isFallFlying()
+                || player.isAutoSpinAttack()
                 || player.onClimbable();
     }
 
@@ -488,8 +595,12 @@ public final class ClientDodgeHandler {
 
     private static float computeVelocityPitch(LocalPlayer player) {
         Vec3 vel = player.getDeltaMovement();
-        double horizSpeed = Math.hypot(vel.x, vel.z);
-        float pitch = (float) Math.toDegrees(Math.atan2(vel.y, Math.max(0.20, horizSpeed)));
+        return computePitchFromVector(vel.x, vel.y, vel.z);
+    }
+
+    private static float computePitchFromVector(double x, double y, double z) {
+        double horizSpeed = Math.hypot(x, z);
+        float pitch = (float) Math.toDegrees(Math.atan2(y, Math.max(0.20, horizSpeed)));
         return Mth.clamp(pitch, -65.0F, 65.0F);
     }
 
@@ -498,7 +609,7 @@ public final class ClientDodgeHandler {
     }
 
     private static boolean canSprintOrSwim(LocalPlayer player) {
-        return player.getFoodData().getFoodLevel() > 6 || player.getAbilities().mayfly;
+        return player.getFoodData().getFoodLevel() > 6 || player.mayFly();
     }
 
     private static void clearClientSwimPose(LocalPlayer player) {
@@ -525,6 +636,7 @@ public final class ClientDodgeHandler {
         clientCooldownTicks = 0;
         pendingRequestTicks = 0;
         activePrediction = null;
+        REMOTE_LEAPS.clear();
         clearInputBuffer();
         DodgeCameraHandler.clear();
         LocalPlayer player = Minecraft.getInstance().player;
@@ -541,6 +653,9 @@ public final class ClientDodgeHandler {
             nextRequestId = 1;
         }
         return id;
+    }
+
+    private record RemoteLeapState(float pitch, float prevPitch, int ttlTicks) {
     }
 
     private record PredictedDodge(

@@ -29,6 +29,7 @@ public final class ClientConfig {
 
     public static final ModConfigSpec.EnumValue<CameraMode> CAMERA_MODE;
     public static final ModConfigSpec.BooleanValue CAMERA_FIRST_PERSON_ONLY;
+    public static final ModConfigSpec.EnumValue<FirstPersonAnim> FIRST_PERSON_ANIM;
 
     public static final ModConfigSpec.BooleanValue ENABLE_DOUBLE_TAP_DODGE;
     public static final ModConfigSpec.IntValue DOUBLE_TAP_WINDOW_TICKS;
@@ -109,6 +110,10 @@ public final class ClientConfig {
                 .comment("Apply dodge camera motion only in first-person view.")
                 .translation(KEY_PREFIX + "cameraFirstPersonOnly")
                 .define("cameraFirstPersonOnly", true);
+        FIRST_PERSON_ANIM = BUILDER
+                .comment("Forward-roll animation in first-person view: AUTO (dash when FirstPerson mod is loaded), DASH (always dash), or ROLL (always full flip).")
+                .translation(KEY_PREFIX + "firstPersonAnim")
+                .defineEnum("firstPersonAnim", FirstPersonAnim.AUTO);
         BUILDER.pop();
 
         BUILDER.push("controls");
@@ -195,5 +200,11 @@ public final class ClientConfig {
         STABLE,
         SUBTLE,
         FULL_ROLL
+    }
+
+    public enum FirstPersonAnim {
+        AUTO,
+        DASH,
+        ROLL
     }
 }

@@ -4,31 +4,33 @@
 [![NeoForge](https://img.shields.io/badge/NeoForge-21.1.0+-F97316?style=flat-square)](https://neoforged.net)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
-**Entity's Dash & Dodge** is a clean, server-authoritative combat mobility mod for Minecraft **1.21.1 (NeoForge)** featuring responsive directional dashes, forward combat rolls, underwater 3D swim dashes, invincibility frames (i-frames), a Perfect Dodge reward system, smooth third-person animations powered by **Player Animation Library (PAL)**, and a customizable stamina HUD.
+**Entity's Dash & Dodge** is a server-authoritative, highly customizable combat mobility mod for Minecraft **1.21.1 (NeoForge)** featuring hybrid client prediction, directional dashes, forward combat rolls, dolphin-leap underwater swim dashes, invincibility frames (i-frames), a Perfect Dodge reward system, smooth animations powered by **Player Animation Library (PAL)**, RPG player attributes, and a clean public developer API.
 
 ---
 
 ## Features
 
-- **8-Directional Dashing & Forward Roll**
-  - Press **`R`** *(rebindable in Key Binds)* with `W / A / S / D` to dash in any of 8 movement directions, or stand still to backstep.
+- **8-Directional Dashing, Forward Roll & Dolphin Leap**
+  - Press **`R`** *(rebindable in Key Binds)* with `W / A / S / D` to dash in any of 8 movement directions, or stand still to backstep. Includes optional **double-tap `W/A/S/D`** triggering and **input buffering** (`3 ticks` default).
   - Moving forward performs an acrobatic **Forward Roll**; moving backward or sideways performs a quick **Dash**.
-  - Works on the ground, mid-air *(configurable)*, and in water *(3D directional dash when actively swimming, with water splash and bubble particles)*.
+  - Works on the ground, mid-air *(with configurable downward fall dampening)*, and in water *(3D directional swim dashes)*. Launching out of water mid-swim performs a smooth **Dolphin Leap** arc with reduced gravity, splash-down blend, automatic swimming resumption, and multiplayer sync to other players.
+  - Sensible movement restrictions *(configurable)*: blocked while sneaking (`Shift`), using items (eating, bow, shield — or interrupts item use if allowed), spinning with a Riptide trident, or crawling inside `1×1` tunnels, while remaining usable under `1.5`-block ceilings.
 - **Stamina System**
-  - Default **3 stamina charges** that regenerate smoothly over time (`1.75 s` per charge with a brief `0.35 s` pause after dodging).
+  - Default **3 stamina charges** (`2.05 s` per charge, `1.25 s` dodge cooldown) with a short pause after dodging (`0.55 s`) and a longer pause when fully depleted to `0` (`2.35 s`).
   - Persistent stamina state across relogs and real-time synchronization between server and client.
 - **i-Frames & Perfect Dodge**
-  - Brief invincibility window (`0.35 s` default) during a dodge against melee hits, projectiles, and explosions *(does not negate environmental hazards such as fall damage, fire, drowning, freezing, starvation, magic, or wither)*.
-  - Evading an enemy attack during i-frames triggers a **Perfect Dodge**: refunds `1` stamina charge and grants a brief **Speed I** boost with spark particles and audio feedback.
+  - Brief invincibility window (`0.35 s` default) during a dodge against incoming hits, controlled via datapack `damage_type` tags (`unavoidable` and `prevents_perfect_dodge`).
+  - Evading an attack during i-frames triggers a **Perfect Dodge**: refunds `1` stamina charge, grants a brief **Speed I** boost, and triggers customizable spark particles, sound, and HUD flash.
 - **Survival Balance**
   - **Armor Weight:** Heavy armor slightly reduces dash speed and slows stamina recovery *(configurable)*.
-  - **Hunger Penalty:** Low hunger weakens dashes (`<= 3` drumsticks) and blocks dodging when starving (`0` food points).
-- **Camera Modes & First-person Model Support**
-  - Choose between **`STABLE`**, **`SUBTLE`**, or **`FULL_ROLL`** *(full 360-degree camera roll on forward rolls, plus underwater barrel roll)*.
-  - Automatically switches first-person forward rolls to a non-flipping dash animation when **First-person Model** is installed in `STABLE` or `SUBTLE` camera modes, while keeping full rolls in third person and for other players.
-- **Custom Tabbed Config Screen & Bilingual UI**
-  - Built-in NeoForge mod config GUI with **Gameplay & Balance** and **HUD & Visuals** tabs, per-option reset (`R`), and a live **Seconds / Ticks** toggle.
-  - Multiplayer-safe: gameplay rules are synced from the server and locked for non-host clients.
+  - **Hunger & Exhaustion:** Adds light survival food exhaustion (`0.25` per dodge), weakens dashes and slows regen when hungry (`<= 3` drumsticks), and blocks dodging at `0` food points.
+- **Camera Modes & First-Person Animation Control**
+  - Choose between **`STABLE`**, **`SUBTLE`**, or **`FULL_ROLL`** *(full 360-degree camera roll on forward rolls, plus underwater barrel roll)*, with smooth angle freezing when paused.
+  - Select **`First-Person Forward Roll Anim`** (`AUTO`, `DASH`, or `ROLL`) to switch forward rolls to a non-flipping dash animation in first person — works automatically with **First-person Model** or standalone.
+- **Custom Tabbed Config Screen & Per-World Overrides**
+  - Built-in NeoForge mod config GUI with **Gameplay & Balance** and **HUD & Visuals** tabs, per-option reset (`R`), HEX color validation, live **Seconds / Ticks** toggle, and localized tooltips.
+  - Uses global `entitys_dodge-common.toml` by default, with an optional per-world `entitys_dodge-server.toml` override toggle in singleplayer.
+  - Multiplayer-safe: all gameplay values are synced from the server and shown accurately (read-only) for non-host clients.
   - Includes **English (`en_us`)** and **Polish (`pl_pl`)** translations.
 
 ---
@@ -44,27 +46,64 @@
 
 ---
 
-## Custom Stamina HUD & Resource Packs
+## Commands
 
-If no custom textures are provided, the mod renders a crisp pixel-bordered fallback indicator that can be placed **Right of Hotbar**, **Above Food**, **Above Health**, or **Below Crosshair** with built-in or custom `#RRGGBB` color themes.
+Root command: `/dodge` *(alias: `/entitysdodge`)*
 
-Resource pack creators can drop custom `.png` icons into:
-`assets/entitys_dodge/textures/gui/`
+| Command | Permission | Description |
+|---|---|---|
+| `/dodge info [target]` | All players *(OP 2 for others)* | Displays current/max stamina and effective regen, cooldown, i-frame, and power stats. |
+| `/dodge refill [target]` | OP level 2 | Refills stamina to max and clears cooldown and regen delay. |
+| `/dodge stamina set <amount> [target]` | OP level 2 | Sets current stamina charges within current max capacity. |
+| `/dodge stamina add <delta> [target]` | OP level 2 | Adds or subtracts current stamina charges. |
+| `/dodge max set <amount> [target]` | OP level 2 | Modifies max stamina capacity (`1–20`) via attribute modifier. |
+| `/dodge max add <delta> [target]` | OP level 2 | Adjusts max stamina capacity relatively. |
+| `/dodge max reset [target]` | OP level 2 | Resets command max stamina modifier back to config default. |
 
-Supported naming conventions (reloadable in-game with **`F3 + T`**):
+---
+
+## Custom Stamina HUD, Sounds & Datapacks
+
+### Stamina HUD & Resource Packs
+If no custom textures are provided, the mod renders a crisp pixel-bordered fallback indicator that can be placed **Right of Hotbar** *(auto-shifts for left-handed offhand)*, **Above Food**, **Above Health** *(stacks cleanly with other HUD mods via `Gui#leftHeight` / `rightHeight`)*, or **Below Crosshair** with built-in or custom `#RRGGBB` color themes, a subtle cooldown progress bar, Perfect Dodge flash, and red flash when attempting to dodge with empty stamina.
+
+Resource pack creators can drop custom `.png` icons into `assets/entitys_dodge/textures/gui/` *(or specify any `modid:name` namespace in `textureName`)*, reloadable in-game with **`F3 + T`**:
 - **Layered directional pair (recommended):** `<name>_up_bg.png` + `<name>_up_fill.png` (vertical HUD) and `<name>_right_bg.png` + `<name>_right_fill.png` (horizontal HUD) — `_fill` is automatically tinted to the active HUD color theme.
 - **Layered generic pair:** `<name>_bg.png` + `<name>_fill.png`.
 - **Single texture:** `<name>_up.png`, `<name>_right.png`, or `<name>.png`.
+
+### Custom Sounds (`sounds.json`)
+All mod sounds are registered `SoundEvent`s mapped in `assets/entitys_dodge/sounds.json`:
+- `entitys_dodge:dodge_roll`
+- `entitys_dodge:dodge_dash`
+- `entitys_dodge:dodge_air`
+- `entitys_dodge:dodge_water`
+- `entitys_dodge:perfect_dodge`
+
+### Datapack Damage Tags
+Customize i-frame bypasses and Perfect Dodge eligibility via `damage_type` tags:
+- `data/entitys_dodge/tags/damage_type/unavoidable.json` — damage types that bypass dodge i-frames.
+- `data/entitys_dodge/tags/damage_type/prevents_perfect_dodge.json` — damage types that can be evaded without triggering Perfect Dodge rewards.
+
+### Syncable Player Attributes (`/attribute` & Gear/Enchantments)
+- `entitys_dodge:max_stamina` *(default `3.0`, range `1.0–20.0`)*
+- `entitys_dodge:stamina_regen_speed` *(percentage multiplier, default `1.0`, range `0.1–10.0`)*
+- `entitys_dodge:dodge_power` *(default `1.15`, range `0.1–5.0`)*
+- `entitys_dodge:iframe_duration` *(seconds, default `0.35`, range `0.0–5.0`)*
+- `entitys_dodge:cooldown_multiplier` *(percentage multiplier, default `1.0`, range `0.1–5.0`)*
 
 ---
 
 ## Developer API
 
-Other mods can listen to server-side NeoForge events from `com.entityexep.entitys_dodge.api`:
+Package: `com.entityexep.entitys_dodge.api`
 
-- `DodgeEvent.Pre` *(cancellable)* — inspect `DodgeType`, adjust `power`, `staminaCost`, or `iFrameTicks`.
-- `DodgeEvent.Post` — fired after a dodge is executed with `appliedPower` and `staminaSpent`.
-- `DodgeEvent.Perfect` *(cancellable)* — fired when an attack is evaded during i-frames; adjust `staminaRefund` or `grantSpeedBoost`.
+- **`DodgeAPI`:** Static helpers to query/modify `DodgeAttributes`, `getEffectiveServerConfig()`, stamina (`getStaminaCharges`, `getMaxStaminaCharges`, `setStaminaCharges`, `addStaminaCharges`), timers (`getRemainingCooldownTicks`, `setCooldownTicks`, `getRemainingIFrameTicks`, `setIFrameTicks`), and state checks (`isDodgeInvulnerable`, `isActivelyDodging`, `isDolphinLeaping`, `getLastDodgeType`, `canPlayerDodgeInState`).
+- **Events (fired on `NeoForge.EVENT_BUS`):**
+  - `DodgeEvent.CanDodge` *(client & server, cancellable)* — prevent a dodge early and optionally provide an action-bar `setDenyMessage(Component)`.
+  - `DodgeEvent.Pre` *(server, cancellable)* — inspect or adjust `direction`, `power`, `upwardLift`, `staminaCost`, `iFrameTicks`, and `cooldownTicks`.
+  - `DodgeEvent.Post` *(server)* — fired after a dodge is accepted and executed.
+  - `DodgeEvent.Perfect` *(server, cancellable)* — customize `staminaRefund`, `speedBoostTicks`, `grantSpeedBoost`, `spawnParticles`, and `playSound` when an attack is evaded during i-frames.
 
 ---
 
@@ -78,12 +117,3 @@ Requires **Java 21**.
 
 # Windows (PowerShell)
 .\gradlew.bat build
-```
-
-The compiled mod JAR will be output to `build/libs/entitys_dodge-<version>.jar`.
-
----
-
-## License
-
-This project is licensed under the [MIT License](LICENSE).

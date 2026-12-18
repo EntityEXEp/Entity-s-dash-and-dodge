@@ -100,6 +100,10 @@ public final class DodgeAPI {
         return player.getData(DodgeAttachments.ACTIVE_DODGE_TICKS) > 0;
     }
 
+    public static boolean isDolphinLeaping(Player player) {
+        return Boolean.TRUE.equals(player.getData(DodgeAttachments.SWIM_LEAP_AIRBORNE));
+    }
+
     public static DodgeType getLastDodgeType(Player player) {
         return DodgeAttachments.parseDodgeType(player.getData(DodgeAttachments.LAST_DODGE_TYPE));
     }

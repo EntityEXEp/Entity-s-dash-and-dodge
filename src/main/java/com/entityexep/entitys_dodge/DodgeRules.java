@@ -13,20 +13,29 @@ public final class DodgeRules {
     }
 
     public static boolean canDodgeInState(Player player, Config.Snapshot settings) {
+        boolean inSwimLeap = player.getData(DodgeAttachments.SWIM_POSE_TICKS) > 0;
+        return canDodgeInState(player, settings, inSwimLeap);
+    }
+
+    public static boolean canDodgeInState(Player player, Config.Snapshot settings, boolean inSwimLeap) {
         if (!player.isAlive()
                 || player.isSpectator()
                 || player.isPassenger()
                 || player.isSleeping()
                 || player.getAbilities().flying
                 || player.isFallFlying()
+                || player.isAutoSpinAttack()
                 || player.onClimbable()
                 || player.isInLava()) {
+            return false;
+        }
+        if (!inSwimLeap && player.isVisuallyCrawling()) {
             return false;
         }
         if (!settings.allowWhileUsingItem() && player.isUsingItem()) {
             return false;
         }
-        if (!settings.allowWhileSneaking() && player.isCrouching()) {
+        if (!settings.allowWhileSneaking() && player.isShiftKeyDown()) {
             return false;
         }
 

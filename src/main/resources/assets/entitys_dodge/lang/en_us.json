@@ -159,6 +159,8 @@
   "entitys_dodge.configuration.cameraMode.tooltip": "Camera behavior during a dodge: Stable (none), Subtle (gentle tilt), or Full Roll (360-degree flip).",
   "entitys_dodge.configuration.cameraFirstPersonOnly": "First-Person Camera Effects Only",
   "entitys_dodge.configuration.cameraFirstPersonOnly.tooltip": "Apply dodge camera motion only in first-person view.",
+  "entitys_dodge.configuration.firstPersonAnim": "First-Person Forward Roll Anim",
+  "entitys_dodge.configuration.firstPersonAnim.tooltip": "Choose whether forward rolls use a dash animation in first-person view: Auto (only with FirstPerson mod), Dash (always dash), or Full Roll.",
 
   "entitys_dodge.configuration.controls": "Controls",
   "entitys_dodge.configuration.controls.title": "Controls",
@@ -207,5 +209,9 @@
 
   "entitys_dodge.enum.cameramode.stable": "Stable",
   "entitys_dodge.enum.cameramode.subtle": "Subtle",
-  "entitys_dodge.enum.cameramode.full_roll": "Full Roll"
+  "entitys_dodge.enum.cameramode.full_roll": "Full Roll",
+
+  "entitys_dodge.enum.firstpersonanim.auto": "Auto",
+  "entitys_dodge.enum.firstpersonanim.dash": "Dash (No Flip)",
+  "entitys_dodge.enum.firstpersonanim.roll": "Full Roll"
 }

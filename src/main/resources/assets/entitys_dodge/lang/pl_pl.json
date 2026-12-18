@@ -159,6 +159,8 @@
   "entitys_dodge.configuration.cameraMode.tooltip": "Zachowanie kamery przy uniku: Stabilna (brak), Subtelna (lekki przechył) lub Pełny obrót 360°.",
   "entitys_dodge.configuration.cameraFirstPersonOnly": "Efekty kamery tylko w 1. osobie",
   "entitys_dodge.configuration.cameraFirstPersonOnly.tooltip": "Stosuje efekty ruchu kamery wyłącznie w widoku z pierwszej osoby.",
+  "entitys_dodge.configuration.firstPersonAnim": "Animacja przewrotu w 1. osobie",
+  "entitys_dodge.configuration.firstPersonAnim.tooltip": "Czy przewrót w przód w 1. osobie używa animacji zrywu: Auto (tylko z modem FirstPerson), Zryw (zawsze bez obrotu) lub Przewrót 360°.",
 
   "entitys_dodge.configuration.controls": "Sterowanie",
   "entitys_dodge.configuration.controls.title": "Sterowanie",
@@ -207,5 +209,9 @@
 
   "entitys_dodge.enum.cameramode.stable": "Stabilna",
   "entitys_dodge.enum.cameramode.subtle": "Subtelna",
-  "entitys_dodge.enum.cameramode.full_roll": "Pełny obrót 360°"
+  "entitys_dodge.enum.cameramode.full_roll": "Pełny obrót 360°",
+
+  "entitys_dodge.enum.firstpersonanim.auto": "Auto",
+  "entitys_dodge.enum.firstpersonanim.dash": "Zryw (bez obrotu)",
+  "entitys_dodge.enum.firstpersonanim.roll": "Przewrót 360°"
 }

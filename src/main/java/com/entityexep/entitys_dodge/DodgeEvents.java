@@ -5,6 +5,7 @@ import com.entityexep.entitys_dodge.api.DodgeEvent;
 import com.entityexep.entitys_dodge.api.DodgeType;
 import com.entityexep.entitys_dodge.network.ServerConfigSyncPayload;
 import com.entityexep.entitys_dodge.network.StaminaSyncPayload;
+import com.entityexep.entitys_dodge.network.SwimLeapSyncPayload;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -213,6 +214,7 @@ public final class DodgeEvents {
                 || player.isInLava()
                 || player.getAbilities().flying
                 || player.isFallFlying()
+                || player.isAutoSpinAttack()
                 || player.onClimbable();
         if (invalidState) {
             clearForcedSwimPose(player);
@@ -253,6 +255,10 @@ public final class DodgeEvents {
             if (leapTicks > 0) {
                 player.setData(DodgeAttachments.SWIM_LEAP_AIRBORNE, true);
                 player.setData(DodgeAttachments.SWIM_POSE_TICKS, leapTicks);
+                PacketDistributor.sendToPlayersTrackingEntity(
+                        player,
+                        new SwimLeapSyncPayload(player.getId(), true)
+                );
                 return;
             }
         }
@@ -264,10 +270,17 @@ public final class DodgeEvents {
     }
 
     private static void clearForcedSwimPose(ServerPlayer player) {
+        boolean wasAirborne = Boolean.TRUE.equals(player.getData(DodgeAttachments.SWIM_LEAP_AIRBORNE));
         player.setData(DodgeAttachments.SWIM_POSE_TICKS, 0);
         player.setData(DodgeAttachments.SWIM_LEAP_AIRBORNE, false);
         if (player.getForcedPose() == Pose.SWIMMING) {
             player.setForcedPose(null);
+        }
+        if (wasAirborne && !player.level().isClientSide()) {
+            PacketDistributor.sendToPlayersTrackingEntity(
+                    player,
+                    new SwimLeapSyncPayload(player.getId(), false)
+            );
         }
     }
 

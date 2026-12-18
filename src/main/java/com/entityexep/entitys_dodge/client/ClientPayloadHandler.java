@@ -5,6 +5,7 @@ import com.entityexep.entitys_dodge.network.DodgeConfirmPayload;
 import com.entityexep.entitys_dodge.network.DodgeRejectPayload;
 import com.entityexep.entitys_dodge.network.ServerConfigSyncPayload;
 import com.entityexep.entitys_dodge.network.StaminaSyncPayload;
+import com.entityexep.entitys_dodge.network.SwimLeapSyncPayload;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public final class ClientPayloadHandler {
@@ -33,5 +34,9 @@ public final class ClientPayloadHandler {
 
     public static void handleDodgeAnimSync(DodgeAnimSyncPayload payload, IPayloadContext context) {
         DodgeAnimationHandler.playRemoteDodge(payload.entityId(), payload.dodgeType(), payload.swimming());
+    }
+
+    public static void handleSwimLeapSync(SwimLeapSyncPayload payload, IPayloadContext context) {
+        ClientDodgeHandler.onSwimLeapSync(payload.entityId(), payload.active());
     }
 }
