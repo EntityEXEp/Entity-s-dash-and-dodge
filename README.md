@@ -38,7 +38,7 @@
 ## Requirements & Compatibility
 
 | Component | Side | Requirement |
-|---|---|---|
+| --- | --- | --- |
 | **Minecraft** | Both | `1.21.1` |
 | **NeoForge** | Both | `21.1.0` or newer |
 | **Player Animation Library (PAL)** | **Client** | `1.1.6+mc.1.21.1` *(not required on dedicated servers)* |
@@ -51,7 +51,7 @@
 Root command: `/dodge` *(alias: `/entitysdodge`)*
 
 | Command | Permission | Description |
-|---|---|---|
+| --- | --- | --- |
 | `/dodge info [target]` | All players *(OP 2 for others)* | Displays current/max stamina and effective regen, cooldown, i-frame, and power stats. |
 | `/dodge refill [target]` | OP level 2 | Refills stamina to max and clears cooldown and regen delay. |
 | `/dodge stamina set <amount> [target]` | OP level 2 | Sets current stamina charges within current max capacity. |
@@ -65,15 +65,19 @@ Root command: `/dodge` *(alias: `/entitysdodge`)*
 ## Custom Stamina HUD, Sounds & Datapacks
 
 ### Stamina HUD & Resource Packs
+
 If no custom textures are provided, the mod renders a crisp pixel-bordered fallback indicator that can be placed **Right of Hotbar** *(auto-shifts for left-handed offhand)*, **Above Food**, **Above Health** *(stacks cleanly with other HUD mods via `Gui#leftHeight` / `rightHeight`)*, or **Below Crosshair** with built-in or custom `#RRGGBB` color themes, a subtle cooldown progress bar, Perfect Dodge flash, and red flash when attempting to dodge with empty stamina.
 
 Resource pack creators can drop custom `.png` icons into `assets/entitys_dodge/textures/gui/` *(or specify any `modid:name` namespace in `textureName`)*, reloadable in-game with **`F3 + T`**:
+
 - **Layered directional pair (recommended):** `<name>_up_bg.png` + `<name>_up_fill.png` (vertical HUD) and `<name>_right_bg.png` + `<name>_right_fill.png` (horizontal HUD) — `_fill` is automatically tinted to the active HUD color theme.
 - **Layered generic pair:** `<name>_bg.png` + `<name>_fill.png`.
 - **Single texture:** `<name>_up.png`, `<name>_right.png`, or `<name>.png`.
 
 ### Custom Sounds (`sounds.json`)
+
 All mod sounds are registered `SoundEvent`s mapped in `assets/entitys_dodge/sounds.json`:
+
 - `entitys_dodge:dodge_roll`
 - `entitys_dodge:dodge_dash`
 - `entitys_dodge:dodge_air`
@@ -81,11 +85,14 @@ All mod sounds are registered `SoundEvent`s mapped in `assets/entitys_dodge/soun
 - `entitys_dodge:perfect_dodge`
 
 ### Datapack Damage Tags
+
 Customize i-frame bypasses and Perfect Dodge eligibility via `damage_type` tags:
+
 - `data/entitys_dodge/tags/damage_type/unavoidable.json` — damage types that bypass dodge i-frames.
 - `data/entitys_dodge/tags/damage_type/prevents_perfect_dodge.json` — damage types that can be evaded without triggering Perfect Dodge rewards.
 
 ### Syncable Player Attributes (`/attribute` & Gear/Enchantments)
+
 - `entitys_dodge:max_stamina` *(default `3.0`, range `1.0–20.0`)*
 - `entitys_dodge:stamina_regen_speed` *(percentage multiplier, default `1.0`, range `0.1–10.0`)*
 - `entitys_dodge:dodge_power` *(default `1.15`, range `0.1–5.0`)*
