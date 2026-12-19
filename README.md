@@ -117,3 +117,12 @@ Requires **Java 21**.
 
 # Windows (PowerShell)
 .\gradlew.bat build
+```
+
+The compiled mod JAR (`entitys_dodge-<version>.jar`) and sources JAR (`entitys_dodge-<version>-sources.jar`) will be output to `build/libs/`.
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
