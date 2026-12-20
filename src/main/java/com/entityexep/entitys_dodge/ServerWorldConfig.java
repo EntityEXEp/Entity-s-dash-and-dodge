@@ -1,9 +1,15 @@
 package com.entityexep.entitys_dodge;
 
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 public final class ServerWorldConfig {
     private static final String KEY_PREFIX = EntitysDodge.MODID + ".configuration.";
+
+    private static final AtomicReference<Supplier<Config.Snapshot>> CLIENT_CONFIG_SUPPLIER =
+            new AtomicReference<>();
 
     private ServerWorldConfig() {
     }
@@ -19,6 +25,7 @@ public final class ServerWorldConfig {
     public static final ModConfigSpec.BooleanValue ALLOW_IN_AIR;
     public static final ModConfigSpec.DoubleValue AIR_DODGE_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue AIR_DODGE_FALL_DAMPENING;
+    public static final ModConfigSpec.DoubleValue AIR_DODGE_FALL_DISTANCE_REDUCTION;
     public static final ModConfigSpec.BooleanValue ALLOW_IN_WATER;
     public static final ModConfigSpec.DoubleValue WATER_DODGE_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue SWIM_LEAP_POSE_SECONDS;
@@ -43,6 +50,7 @@ public final class ServerWorldConfig {
     public static final ModConfigSpec.IntValue BLOCK_DODGE_HUNGER_THRESHOLD;
     public static final ModConfigSpec.DoubleValue DODGE_EXHAUSTION;
     public static final ModConfigSpec.BooleanValue ENABLE_ARMOR_WEIGHT;
+    public static final ModConfigSpec.DoubleValue ARMOR_TOUGHNESS_WEIGHT;
     public static final ModConfigSpec.DoubleValue ARMOR_POWER_PENALTY_MAX;
     public static final ModConfigSpec.DoubleValue ARMOR_REGEN_PENALTY_MAX;
 
@@ -87,9 +95,13 @@ public final class ServerWorldConfig {
                 .translation(KEY_PREFIX + "airDodgeMultiplier")
                 .defineInRange("airDodgeMultiplier", Config.AIR_DODGE_MULTIPLIER.getDefault(), 0.1, 2.0);
         AIR_DODGE_FALL_DAMPENING = BUILDER
-                .comment("Reduces downward falling speed when air-dodging (0.0 = no dampening, 1.0 = cancels fall speed).")
+                .comment("Reduces downward falling speed when air-dodging (0.0 = no dampening, 1.0 = cancels fall speed). Fall damage reduction is controlled separately by airDodgeFallDistanceReduction.")
                 .translation(KEY_PREFIX + "airDodgeFallDampening")
                 .defineInRange("airDodgeFallDampening", Config.AIR_DODGE_FALL_DAMPENING.getDefault(), 0.0, 1.0);
+        AIR_DODGE_FALL_DISTANCE_REDUCTION = BUILDER
+                .comment("Blocks subtracted from accumulated server fallDistance when air-dodging while falling with airDodgeFallDampening > 0 (0.0 disables).")
+                .translation(KEY_PREFIX + "airDodgeFallDistanceReduction")
+                .defineInRange("airDodgeFallDistanceReduction", Config.AIR_DODGE_FALL_DISTANCE_REDUCTION.getDefault(), 0.0, 12.0);
         ALLOW_IN_WATER = BUILDER
                 .comment("Allow dodging while in water.")
                 .translation(KEY_PREFIX + "allowInWater")
@@ -103,7 +115,7 @@ public final class ServerWorldConfig {
                 .translation(KEY_PREFIX + "swimLeapPoseSeconds")
                 .defineInRange("swimLeapPoseSeconds", Config.SWIM_LEAP_POSE_SECONDS.getDefault(), 0.0, 3.0);
         SWIM_LEAP_GRAVITY_SCALE = BUILDER
-                .comment("Gravity multiplier while airborne in a dolphin leap out of water (lower = smoother, floatier arc; 1.0 = vanilla gravity).")
+                .comment("Gravity multiplier while airborne in a dolphin leap out of water (lower = smoother, floatier arc; 1.0 = vanilla gravity). Very low values may trigger strict server anti-cheat checks.")
                 .translation(KEY_PREFIX + "swimLeapGravityScale")
                 .defineInRange("swimLeapGravityScale", Config.SWIM_LEAP_GRAVITY_SCALE.getDefault(), 0.2, 1.0);
         BACKSTEP_WHEN_STILL = BUILDER
@@ -130,11 +142,11 @@ public final class ServerWorldConfig {
 
         BUILDER.push("stamina");
         MAX_STAMINA_CHARGES = BUILDER
-                .comment("Maximum number of dodge stamina arrows.")
+                .comment("Maximum base number of dodge stamina charges.")
                 .translation(KEY_PREFIX + "maxStaminaCharges")
                 .defineInRange("maxStaminaCharges", Config.MAX_STAMINA_CHARGES.getDefault(), 1, 10);
         STAMINA_REGEN_SECONDS = BUILDER
-                .comment("Time in seconds to recharge one stamina arrow.")
+                .comment("Time in seconds to recharge one stamina charge.")
                 .translation(KEY_PREFIX + "staminaRegenSeconds")
                 .defineInRange("staminaRegenSeconds", Config.STAMINA_REGEN_SECONDS.getDefault(), 0.25, 15.0);
         STAMINA_REGEN_DELAY_SECONDS = BUILDER
@@ -146,7 +158,7 @@ public final class ServerWorldConfig {
                 .translation(KEY_PREFIX + "depletedRegenDelaySeconds")
                 .defineInRange("depletedRegenDelaySeconds", Config.DEPLETED_REGEN_DELAY_SECONDS.getDefault(), 0.0, 10.0);
         RESET_REGEN_ON_DODGE = BUILDER
-                .comment("If true, dodging resets current partial arrow recharge progress back to 0.")
+                .comment("If true, dodging resets current partial charge recharge progress back to 0.")
                 .translation(KEY_PREFIX + "resetRegenOnDodge")
                 .define("resetRegenOnDodge", Boolean.TRUE.equals(Config.RESET_REGEN_ON_DODGE.getDefault()));
         INFINITE_STAMINA_IN_CREATIVE = BUILDER
@@ -177,19 +189,23 @@ public final class ServerWorldConfig {
                 .translation(KEY_PREFIX + "blockDodgeHungerThreshold")
                 .defineInRange("blockDodgeHungerThreshold", Config.BLOCK_DODGE_HUNGER_THRESHOLD.getDefault(), 0, 20);
         DODGE_EXHAUSTION = BUILDER
-                .comment("Food exhaustion added per dodge in Survival (4.0 = 1 food point; 0.25 = 16 dodges per half-drumstick).")
+                .comment("Food exhaustion added per dodge in Survival (4.0 = half-drumstick; 0.25 = 16 dodges per half-drumstick).")
                 .translation(KEY_PREFIX + "dodgeExhaustion")
                 .defineInRange("dodgeExhaustion", Config.DODGE_EXHAUSTION.getDefault(), 0.0, 4.0);
         ENABLE_ARMOR_WEIGHT = BUILDER
-                .comment("Total armor points slightly reduce dodge speed and slow stamina recharge.")
+                .comment("Armor points and toughness slightly reduce dodge speed and slow stamina recharge.")
                 .translation(KEY_PREFIX + "enableArmorWeight")
                 .define("enableArmorWeight", Boolean.TRUE.equals(Config.ENABLE_ARMOR_WEIGHT.getDefault()));
+        ARMOR_TOUGHNESS_WEIGHT = BUILDER
+                .comment("How strongly armor toughness contributes to armor weight: factor = clamp((armor + toughness * weight) / (20 + 12 * weight), 0, 1). Set 0.0 to ignore toughness.")
+                .translation(KEY_PREFIX + "armorToughnessWeight")
+                .defineInRange("armorToughnessWeight", Config.ARMOR_TOUGHNESS_WEIGHT.getDefault(), 0.0, 2.0);
         ARMOR_POWER_PENALTY_MAX = BUILDER
-                .comment("Maximum dodge speed reduction at 20+ armor points (0.20 = 20% shorter).")
+                .comment("Maximum dodge speed reduction at full armor weight (0.25 = 25% shorter; full Netherite at default weight).")
                 .translation(KEY_PREFIX + "armorPowerPenaltyMax")
                 .defineInRange("armorPowerPenaltyMax", Config.ARMOR_POWER_PENALTY_MAX.getDefault(), 0.0, 0.75);
         ARMOR_REGEN_PENALTY_MAX = BUILDER
-                .comment("Maximum stamina recharge slowdown at 20+ armor points (0.30 = 30% slower).")
+                .comment("Maximum stamina recharge slowdown at full armor weight (0.40 = 40% slower; full Netherite at default weight).")
                 .translation(KEY_PREFIX + "armorRegenPenaltyMax")
                 .defineInRange("armorRegenPenaltyMax", Config.ARMOR_REGEN_PENALTY_MAX.getDefault(), 0.0, 2.0);
         BUILDER.pop();
@@ -204,7 +220,7 @@ public final class ServerWorldConfig {
                 .translation(KEY_PREFIX + "enablePerfectDodge")
                 .define("enablePerfectDodge", Boolean.TRUE.equals(Config.ENABLE_PERFECT_DODGE.getDefault()));
         PERFECT_DODGE_STAMINA_REFUND = BUILDER
-                .comment("Stamina arrows refunded on a Perfect Dodge.")
+                .comment("Stamina charges refunded on a Perfect Dodge.")
                 .translation(KEY_PREFIX + "perfectDodgeStaminaRefund")
                 .defineInRange("perfectDodgeStaminaRefund", Config.PERFECT_DODGE_STAMINA_REFUND.getDefault(), 0, 10);
         PERFECT_DODGE_SPEED_SECONDS = BUILDER
@@ -224,6 +240,10 @@ public final class ServerWorldConfig {
 
     public static final ModConfigSpec SPEC = BUILDER.build();
 
+    public static void setClientConfigSupplier(Supplier<Config.Snapshot> supplier) {
+        CLIENT_CONFIG_SUPPLIER.set(supplier);
+    }
+
     public static boolean isOverrideEnabled() {
         return SPEC.isLoaded() && OVERRIDE_COMMON_CONFIG.getAsBoolean();
     }
@@ -235,6 +255,31 @@ public final class ServerWorldConfig {
         return Config.toSnapshot();
     }
 
+    public static Config.Snapshot getSyncedOrEffectiveSnapshot() {
+        if (ServerLifecycleHooks.getCurrentServer() != null) {
+            return getEffectiveSnapshot();
+        }
+        return getClientSnapshotOrEffective();
+    }
+
+    public static Config.Snapshot getSnapshotForLevel(boolean clientSide) {
+        if (clientSide) {
+            return getClientSnapshotOrEffective();
+        }
+        return getSyncedOrEffectiveSnapshot();
+    }
+
+    private static Config.Snapshot getClientSnapshotOrEffective() {
+        Supplier<Config.Snapshot> supplier = CLIENT_CONFIG_SUPPLIER.get();
+        if (supplier != null) {
+            Config.Snapshot snapshot = supplier.get();
+            if (snapshot != null) {
+                return snapshot;
+            }
+        }
+        return getEffectiveSnapshot();
+    }
+
     public static Config.Snapshot toServerSnapshot() {
         return new Config.Snapshot(
                 getOrDefault(DODGE_POWER),
@@ -244,6 +289,7 @@ public final class ServerWorldConfig {
                 getOrDefault(ALLOW_IN_AIR),
                 getOrDefault(AIR_DODGE_MULTIPLIER),
                 getOrDefault(AIR_DODGE_FALL_DAMPENING),
+                getOrDefault(AIR_DODGE_FALL_DISTANCE_REDUCTION),
                 getOrDefault(ALLOW_IN_WATER),
                 getOrDefault(WATER_DODGE_MULTIPLIER),
                 getOrDefault(SWIM_LEAP_POSE_SECONDS),
@@ -266,6 +312,7 @@ public final class ServerWorldConfig {
                 getOrDefault(BLOCK_DODGE_HUNGER_THRESHOLD),
                 getOrDefault(DODGE_EXHAUSTION),
                 getOrDefault(ENABLE_ARMOR_WEIGHT),
+                getOrDefault(ARMOR_TOUGHNESS_WEIGHT),
                 getOrDefault(ARMOR_POWER_PENALTY_MAX),
                 getOrDefault(ARMOR_REGEN_PENALTY_MAX),
                 getOrDefault(IFRAME_SECONDS),
@@ -275,47 +322,6 @@ public final class ServerWorldConfig {
                 getOrDefault(PERFECT_DODGE_PARTICLES),
                 getOrDefault(PERFECT_DODGE_SOUND)
         );
-    }
-
-    public static void copyFromCommon() {
-        Config.Snapshot common = Config.toSnapshot();
-        DODGE_POWER.set(common.dodgePower());
-        ROLL_FORWARD_MULTIPLIER.set(common.rollForwardMultiplier());
-        DODGE_UPWARD_LIFT.set(common.dodgeUpwardLift());
-        COOLDOWN_SECONDS.set(common.cooldownSeconds());
-        ALLOW_IN_AIR.set(common.allowInAir());
-        AIR_DODGE_MULTIPLIER.set(common.airDodgeMultiplier());
-        AIR_DODGE_FALL_DAMPENING.set(common.airDodgeFallDampening());
-        ALLOW_IN_WATER.set(common.allowInWater());
-        WATER_DODGE_MULTIPLIER.set(common.waterDodgeMultiplier());
-        SWIM_LEAP_POSE_SECONDS.set(common.swimLeapPoseSeconds());
-        SWIM_LEAP_GRAVITY_SCALE.set(common.swimLeapGravityScale());
-        BACKSTEP_WHEN_STILL.set(common.backstepWhenStill());
-        ALLOW_WHILE_USING_ITEM.set(common.allowWhileUsingItem());
-        STOP_USING_ITEM_ON_DODGE.set(common.stopUsingItemOnDodge());
-        ALLOW_WHILE_SNEAKING.set(common.allowWhileSneaking());
-        ALLOW_HYBRID_PREDICTION.set(common.allowHybridPrediction());
-        MAX_STAMINA_CHARGES.set(common.maxStaminaCharges());
-        STAMINA_REGEN_SECONDS.set(common.staminaRegenSeconds());
-        STAMINA_REGEN_DELAY_SECONDS.set(common.staminaRegenDelaySeconds());
-        DEPLETED_REGEN_DELAY_SECONDS.set(common.depletedRegenDelaySeconds());
-        RESET_REGEN_ON_DODGE.set(common.resetRegenOnDodge());
-        INFINITE_STAMINA_IN_CREATIVE.set(common.infiniteStaminaInCreative());
-        ENABLE_HUNGER_PENALTY.set(common.enableHungerPenalty());
-        WEAK_DODGE_HUNGER_THRESHOLD.set(common.weakDodgeHungerThreshold());
-        WEAK_DODGE_MULTIPLIER.set(common.weakDodgeMultiplier());
-        WEAK_DODGE_REGEN_PENALTY.set(common.weakDodgeRegenPenalty());
-        BLOCK_DODGE_HUNGER_THRESHOLD.set(common.blockDodgeHungerThreshold());
-        DODGE_EXHAUSTION.set(common.dodgeExhaustion());
-        ENABLE_ARMOR_WEIGHT.set(common.enableArmorWeight());
-        ARMOR_POWER_PENALTY_MAX.set(common.armorPowerPenaltyMax());
-        ARMOR_REGEN_PENALTY_MAX.set(common.armorRegenPenaltyMax());
-        IFRAME_SECONDS.set(common.iFrameSeconds());
-        ENABLE_PERFECT_DODGE.set(common.enablePerfectDodge());
-        PERFECT_DODGE_STAMINA_REFUND.set(common.perfectDodgeStaminaRefund());
-        PERFECT_DODGE_SPEED_SECONDS.set(common.perfectDodgeSpeedSeconds());
-        PERFECT_DODGE_PARTICLES.set(common.perfectDodgeParticles());
-        PERFECT_DODGE_SOUND.set(common.perfectDodgeSound());
     }
 
     private static <T> T getOrDefault(ModConfigSpec.ConfigValue<T> value) {

@@ -56,7 +56,7 @@ public final class ClientConfig {
                 .translation(KEY_PREFIX + "showPerfectDodgeFlash")
                 .define("showPerfectDodgeFlash", true);
         SHOW_EMPTY_STAMINA_FLASH = BUILDER
-                .comment("Briefly flash the stamina HUD red when stamina runs out or when attempting to dodge without charges.")
+                .comment("Briefly flash the stamina HUD red when attempting to dodge without charges or when blocked by hunger.")
                 .translation(KEY_PREFIX + "showEmptyStaminaFlash")
                 .define("showEmptyStaminaFlash", true);
         HUD_POSITION = BUILDER
@@ -84,7 +84,7 @@ public final class ClientConfig {
                 .translation(KEY_PREFIX + "arrowSize")
                 .defineInRange("arrowSize", 0, 0, 32);
         ARROW_SPACING = BUILDER
-                .comment("Gap in GUI pixels between stamina icons.")
+                .comment("Gap in GUI pixels between stamina charge icons.")
                 .translation(KEY_PREFIX + "arrowSpacing")
                 .defineInRange("arrowSpacing", 2, -8, 16);
         HUD_OPACITY = BUILDER
@@ -111,14 +111,14 @@ public final class ClientConfig {
                 .translation(KEY_PREFIX + "cameraFirstPersonOnly")
                 .define("cameraFirstPersonOnly", true);
         FIRST_PERSON_ANIM = BUILDER
-                .comment("Forward-roll animation in first-person view: AUTO (dash when FirstPerson mod is loaded), DASH (always dash), or ROLL (always full flip).")
+                .comment("Forward-roll animation in first-person view: AUTO (dash when FirstPerson mod is loaded and enabled), DASH (always dash), or ROLL (always full flip).")
                 .translation(KEY_PREFIX + "firstPersonAnim")
                 .defineEnum("firstPersonAnim", FirstPersonAnim.AUTO);
         BUILDER.pop();
 
         BUILDER.push("controls");
         ENABLE_DOUBLE_TAP_DODGE = BUILDER
-                .comment("Trigger a dodge by double-tapping a movement key (W/A/S/D) in addition to the dedicated keybind.")
+                .comment("Trigger a dodge by double-tapping a movement key (W/A/S/D) in addition to the dedicated keybind. Note: double-tapping W also triggers vanilla sprint.")
                 .translation(KEY_PREFIX + "enableDoubleTapDodge")
                 .define("enableDoubleTapDodge", false);
         DOUBLE_TAP_WINDOW_TICKS = BUILDER
@@ -157,18 +157,24 @@ public final class ClientConfig {
         return true;
     }
 
+    public static int parseHexOrDefault(String raw, int fallback) {
+        if (!isValidHex(raw)) {
+            return fallback;
+        }
+        String hex = raw.startsWith("#") ? raw.substring(1) : raw;
+        try {
+            return Integer.parseInt(hex, 16) & 0xFFFFFF;
+        } catch (NumberFormatException ex) {
+            return fallback;
+        }
+    }
+
     public static int getActiveColorRgb() {
         ArrowTheme theme = ARROW_THEME.get();
         if (theme != ArrowTheme.CUSTOM) {
             return theme.rgb;
         }
-        String raw = CUSTOM_COLOR_HEX.get();
-        String hex = raw.startsWith("#") ? raw.substring(1) : raw;
-        try {
-            return Integer.parseInt(hex, 16) & 0xFFFFFF;
-        } catch (NumberFormatException ex) {
-            return ArrowTheme.CYAN.rgb;
-        }
+        return parseHexOrDefault(CUSTOM_COLOR_HEX.get(), ArrowTheme.CYAN.rgb);
     }
 
     public enum HudPosition {

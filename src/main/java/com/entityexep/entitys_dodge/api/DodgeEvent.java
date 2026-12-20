@@ -19,6 +19,17 @@ public abstract class DodgeEvent extends PlayerEvent {
         return dodgeType;
     }
 
+    private static boolean isFiniteVec(Vec3 vec) {
+        return vec != null
+                && Double.isFinite(vec.x)
+                && Double.isFinite(vec.y)
+                && Double.isFinite(vec.z);
+    }
+
+    private static double sanitizeNonNegativeFinite(double value) {
+        return Double.isFinite(value) ? Math.max(0.0, value) : 0.0;
+    }
+
     public record Context(
             Vec3 direction,
             double upwardLift,
@@ -28,7 +39,8 @@ public abstract class DodgeEvent extends PlayerEvent {
             boolean swimming
     ) {
         public Context {
-            direction = direction != null ? direction : Vec3.ZERO;
+            direction = isFiniteVec(direction) ? direction : Vec3.ZERO;
+            upwardLift = sanitizeNonNegativeFinite(upwardLift);
             cooldownTicks = Math.max(1, cooldownTicks);
         }
     }
@@ -110,7 +122,7 @@ public abstract class DodgeEvent extends PlayerEvent {
             this(
                     player,
                     dodgeType,
-                    new Context(Vec3.ZERO, 0.10, 23, player.onGround(), player.isInWater(), player.isSwimming()),
+                    new Context(Vec3.ZERO, 0.10, 25, player.onGround(), player.isInWater(), player.isSwimming()),
                     power,
                     staminaCost,
                     iFrameTicks
@@ -127,8 +139,8 @@ public abstract class DodgeEvent extends PlayerEvent {
         ) {
             super(player, dodgeType);
             this.direction = context.direction();
-            this.power = Math.max(0.0, power);
-            this.upwardLift = Math.max(0.0, context.upwardLift());
+            this.power = sanitizeNonNegativeFinite(power);
+            this.upwardLift = sanitizeNonNegativeFinite(context.upwardLift());
             this.staminaCost = Math.max(0, staminaCost);
             this.iFrameTicks = Math.max(0, iFrameTicks);
             this.cooldownTicks = Math.max(1, context.cooldownTicks());
@@ -142,7 +154,7 @@ public abstract class DodgeEvent extends PlayerEvent {
         }
 
         public void setDirection(Vec3 direction) {
-            if (direction != null && direction.lengthSqr() >= 1.0E-6) {
+            if (isFiniteVec(direction) && direction.lengthSqr() >= 1.0E-6) {
                 this.direction = direction.normalize();
             }
         }
@@ -152,7 +164,9 @@ public abstract class DodgeEvent extends PlayerEvent {
         }
 
         public void setPower(double power) {
-            this.power = Math.max(0.0, power);
+            if (Double.isFinite(power)) {
+                this.power = Math.max(0.0, power);
+            }
         }
 
         public double getUpwardLift() {
@@ -160,7 +174,9 @@ public abstract class DodgeEvent extends PlayerEvent {
         }
 
         public void setUpwardLift(double upwardLift) {
-            this.upwardLift = Math.max(0.0, upwardLift);
+            if (Double.isFinite(upwardLift)) {
+                this.upwardLift = Math.max(0.0, upwardLift);
+            }
         }
 
         public int getStaminaCost() {
@@ -219,7 +235,7 @@ public abstract class DodgeEvent extends PlayerEvent {
             this(
                     player,
                     dodgeType,
-                    new Context(Vec3.ZERO, 0.10, 23, player.onGround(), player.isInWater(), player.isSwimming()),
+                    new Context(Vec3.ZERO, 0.10, 25, player.onGround(), player.isInWater(), player.isSwimming()),
                     appliedPower,
                     staminaSpent,
                     0
@@ -236,10 +252,10 @@ public abstract class DodgeEvent extends PlayerEvent {
         ) {
             super(player, dodgeType);
             this.direction = context.direction();
-            this.appliedPower = appliedPower;
-            this.appliedUpwardLift = context.upwardLift();
-            this.staminaSpent = staminaSpent;
-            this.appliedIFrameTicks = appliedIFrameTicks;
+            this.appliedPower = sanitizeNonNegativeFinite(appliedPower);
+            this.appliedUpwardLift = sanitizeNonNegativeFinite(context.upwardLift());
+            this.staminaSpent = Math.max(0, staminaSpent);
+            this.appliedIFrameTicks = Math.max(0, appliedIFrameTicks);
             this.appliedCooldownTicks = context.cooldownTicks();
             this.onGround = context.onGround();
             this.inWater = context.inWater();

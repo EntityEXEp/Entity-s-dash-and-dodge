@@ -37,24 +37,34 @@ public final class ClientStaminaData {
     public static void updateFromServer(
             StaminaSyncPayload.StaminaState stamina,
             StaminaSyncPayload.CooldownState cooldown,
-            boolean perfectDodgeFlash
+            boolean perfectDodgeFlash,
+            int lastProcessedRequestId
     ) {
         initialized = true;
         maxCharges = Math.max(1, stamina.maxCharges());
+        regenNeededTicks = Math.max(1, stamina.regenNeededTicks());
+
+        if (perfectDodgeFlash) {
+            perfectFlashTicks = PERFECT_FLASH_DURATION_TICKS;
+            prevPerfectFlashTicks = PERFECT_FLASH_DURATION_TICKS;
+        }
+
+        // Keep freshly predicted state intact if an older routine server sync arrives mid-flight
+        if (ClientDodgeHandler.shouldIgnoreStaminaSync(lastProcessedRequestId)) {
+            charges = Math.clamp(charges, 0, maxCharges);
+            return;
+        }
+
         charges = Math.clamp(stamina.charges(), 0, maxCharges);
         regenTicks = Math.max(0, stamina.regenTicks());
         prevRegenTicks = regenTicks;
-        regenNeededTicks = Math.max(1, stamina.regenNeededTicks());
         delayTicks = Math.max(0, stamina.delayTicks());
 
         cooldownTicks = Math.max(0, cooldown.ticks());
         prevCooldownTicks = cooldownTicks;
         cooldownMaxTicks = Math.max(1, cooldown.maxTicks());
 
-        if (perfectDodgeFlash) {
-            perfectFlashTicks = PERFECT_FLASH_DURATION_TICKS;
-            prevPerfectFlashTicks = PERFECT_FLASH_DURATION_TICKS;
-        }
+        ClientDodgeHandler.onServerCooldownSynced(cooldownTicks, lastProcessedRequestId);
     }
 
     public static void updateServerRules(Config.Snapshot snapshot, boolean overrideActive) {
@@ -161,6 +171,10 @@ public final class ClientStaminaData {
 
     public static int getMaxCharges() {
         return maxCharges;
+    }
+
+    public static int getCooldownTicks() {
+        return cooldownTicks;
     }
 
     public static boolean isFull() {

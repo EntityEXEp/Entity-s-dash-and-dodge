@@ -10,7 +10,8 @@ import net.minecraft.resources.ResourceLocation;
 public record StaminaSyncPayload(
         StaminaState stamina,
         CooldownState cooldown,
-        boolean perfectDodgeFlash
+        boolean perfectDodgeFlash,
+        int lastProcessedRequestId
 ) implements CustomPacketPayload {
 
     public static final Type<StaminaSyncPayload> TYPE =
@@ -20,6 +21,7 @@ public record StaminaSyncPayload(
             StaminaState.STREAM_CODEC, StaminaSyncPayload::stamina,
             CooldownState.STREAM_CODEC, StaminaSyncPayload::cooldown,
             ByteBufCodecs.BOOL, StaminaSyncPayload::perfectDodgeFlash,
+            ByteBufCodecs.VAR_INT, StaminaSyncPayload::lastProcessedRequestId,
             StaminaSyncPayload::new
     );
 

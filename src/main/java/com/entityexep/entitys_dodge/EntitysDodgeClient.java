@@ -49,7 +49,10 @@ public class EntitysDodgeClient {
     private static final int[] LAST_TAP_TICK = {-100, -100, -100, -100};
     private static int inputTickCounter = 0;
 
+    @SuppressWarnings("java:S1118") // Required public constructor for NeoForge @Mod instantiation
     public EntitysDodgeClient(IEventBus modEventBus, ModContainer container) {
+        ServerWorldConfig.setClientConfigSupplier(ClientStaminaData::getServerConfig);
+
         container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         container.registerExtensionPoint(IConfigScreenFactory.class, (modContainer, parent) -> new DodgeConfigScreen(parent));
 
@@ -148,10 +151,11 @@ public class EntitysDodgeClient {
             if (down && !WAS_MOVEMENT_DOWN[i]) {
                 if (inputTickCounter - LAST_TAP_TICK[i] <= windowTicks) {
                     ClientDodgeHandler.requestOrBufferDodge(player, TAP_FORWARD[i], TAP_STRAFE[i]);
-                    LAST_TAP_TICK[i] = -100;
-                    WAS_MOVEMENT_DOWN[i] = true;
-                    break;
+                    clearAllLastTapTicks();
+                    syncMovementKeyDownStates(mc);
+                    return;
                 }
+                clearAllLastTapTicks();
                 LAST_TAP_TICK[i] = inputTickCounter;
             }
             WAS_MOVEMENT_DOWN[i] = down;
@@ -172,6 +176,12 @@ public class EntitysDodgeClient {
                 mc.options.keyLeft,
                 mc.options.keyRight
         };
+    }
+
+    private static void clearAllLastTapTicks() {
+        for (int i = 0; i < 4; i++) {
+            LAST_TAP_TICK[i] = -100;
+        }
     }
 
     private static void clearDoubleTapState() {

@@ -15,6 +15,8 @@ public final class StaminaHudOverlay {
             ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "stamina_arrows");
 
     private static final int MAX_ROWS_PER_COLUMN = 3;
+    private static final int MAX_HORIZ_SIDE_COLS = 6;
+    private static final int MAX_HORIZ_CENTER_COLS = 10;
     private static final int FALLBACK_VERT_W = 6;
     private static final int FALLBACK_VERT_H = 8;
     private static final int FALLBACK_HORIZ_W = 13;
@@ -51,7 +53,8 @@ public final class StaminaHudOverlay {
         int iconW = resolveWidth(icon, iconH, vertical);
         int spacing = ClientConfig.ARROW_SPACING.get();
 
-        float cooldownProgress = ClientConfig.SHOW_COOLDOWN_INDICATOR.getAsBoolean()
+        boolean showCooldown = ClientConfig.SHOW_COOLDOWN_INDICATOR.getAsBoolean();
+        float cooldownProgress = showCooldown
                 ? ClientStaminaData.getCooldownProgress(partialTick)
                 : 0.0F;
         float flashProgress = ClientConfig.SHOW_PERFECT_DODGE_FLASH.getAsBoolean()
@@ -82,6 +85,7 @@ public final class StaminaHudOverlay {
                 activeRgb,
                 effectiveOpacity,
                 ClientConfig.TINT_TEXTURE.getAsBoolean(),
+                showCooldown,
                 cooldownProgress,
                 flashProgress,
                 emptyFlashProgress
@@ -111,9 +115,10 @@ public final class StaminaHudOverlay {
         int stepX = Math.max(2, style.iconW() + style.spacing());
         int stepY = Math.max(2, style.iconH() + style.spacing());
 
+        int rowsPerCol = resolveVerticalRowsPerColumn(screenWidth, screenHeight, baseX, stepX, stepY, maxCharges);
         for (int i = 0; i < maxCharges; i++) {
-            int col = i / MAX_ROWS_PER_COLUMN;
-            int row = i % MAX_ROWS_PER_COLUMN;
+            int col = i / rowsPerCol;
+            int row = i % rowsPerCol;
             int drawX = baseX + col * stepX;
             int drawY = bottomY - style.iconH() - row * stepY;
             float fill = ClientStaminaData.getChargeFill(i, partialTick);
@@ -121,11 +126,29 @@ public final class StaminaHudOverlay {
         }
 
         if (style.cooldownProgress() > 0.0F) {
-            int visibleRows = Math.min(maxCharges, MAX_ROWS_PER_COLUMN);
+            int visibleRows = Math.min(maxCharges, rowsPerCol);
             int totalH = style.iconH() + Math.max(0, visibleRows - 1) * stepY;
             int topY = bottomY - totalH;
             drawCooldownBarVertical(guiGraphics, baseX - 2, topY, totalH, style);
         }
+    }
+
+    private static int resolveVerticalRowsPerColumn(
+            int screenWidth,
+            int screenHeight,
+            int baseX,
+            int stepX,
+            int stepY,
+            int maxCharges
+    ) {
+        int neededCols = (maxCharges + MAX_ROWS_PER_COLUMN - 1) / MAX_ROWS_PER_COLUMN;
+        int maxColsFit = Math.max(1, (screenWidth - 4 - baseX) / stepX);
+        if (neededCols <= maxColsFit) {
+            return MAX_ROWS_PER_COLUMN;
+        }
+        int maxRowsFit = Math.max(MAX_ROWS_PER_COLUMN, (screenHeight - 40) / stepY);
+        int wrappedRows = (maxCharges + maxColsFit - 1) / maxColsFit;
+        return Math.clamp(wrappedRows, MAX_ROWS_PER_COLUMN, maxRowsFit);
     }
 
     private static void renderHorizontal(
@@ -137,28 +160,68 @@ public final class StaminaHudOverlay {
             float partialTick,
             RenderStyle style
     ) {
+        boolean centered = position == ClientConfig.HudPosition.BELOW_CROSSHAIR;
+        int maxPerRow = centered ? MAX_HORIZ_CENTER_COLS : MAX_HORIZ_SIDE_COLS;
+        int rows = (maxCharges + maxPerRow - 1) / maxPerRow;
+        int maxCols = Math.min(maxCharges, maxPerRow);
+
         int stepX = Math.max(2, style.iconW() + style.spacing());
-        int totalWidth = style.iconW() + Math.max(0, maxCharges - 1) * stepX;
-        HorizontalOrigin origin = resolveHorizontalOrigin(mc, player, guiGraphics, position, totalWidth, style.iconH());
+        int rowGap = Math.max(1, style.spacing());
+        int rowStepY = Math.max(2, style.iconH() + rowGap);
+        int maxRowWidth = style.iconW() + Math.max(0, maxCols - 1) * stepX;
+        int blockH = rows * style.iconH() + Math.max(0, rows - 1) * rowGap;
+
+        HorizontalLayout layout = resolveHorizontalLayout(
+                mc,
+                player,
+                guiGraphics,
+                position,
+                style.iconH(),
+                blockH,
+                style.showCooldown()
+        );
 
         for (int i = 0; i < maxCharges; i++) {
-            int drawX = origin.startX() + i * stepX;
+            int row = i / maxPerRow;
+            int col = i % maxPerRow;
+            int itemsInRow = Math.min(maxPerRow, maxCharges - row * maxPerRow);
+            int rowWidth = style.iconW() + Math.max(0, itemsInRow - 1) * stepX;
+
+            int drawX = resolveRowStartX(position, layout.anchorX(), rowWidth) + col * stepX;
+            int drawY = centered
+                    ? layout.anchorY() + row * rowStepY
+                    : layout.anchorY() - row * rowStepY;
             float fill = ClientStaminaData.getChargeFill(i, partialTick);
-            drawCharge(guiGraphics, drawX, origin.baseY(), fill, false, style);
+            drawCharge(guiGraphics, drawX, drawY, fill, false, style);
         }
 
         if (style.cooldownProgress() > 0.0F) {
-            drawCooldownBarHorizontal(guiGraphics, origin.startX(), origin.baseY() - 2, totalWidth, style);
+            int topRowY = centered
+                    ? layout.anchorY()
+                    : layout.anchorY() - (rows - 1) * rowStepY;
+            int barX = resolveRowStartX(position, layout.anchorX(), maxRowWidth);
+            drawCooldownBarHorizontal(guiGraphics, barX, topRowY - 2, maxRowWidth, style);
         }
     }
 
-    private static HorizontalOrigin resolveHorizontalOrigin(
+    private static int resolveRowStartX(ClientConfig.HudPosition position, int anchorX, int rowWidth) {
+        if (position == ClientConfig.HudPosition.BELOW_CROSSHAIR) {
+            return anchorX - rowWidth / 2;
+        }
+        if (position == ClientConfig.HudPosition.ABOVE_FOOD) {
+            return anchorX - rowWidth;
+        }
+        return anchorX;
+    }
+
+    private static HorizontalLayout resolveHorizontalLayout(
             Minecraft mc,
             LocalPlayer player,
             GuiGraphics guiGraphics,
             ClientConfig.HudPosition position,
-            int totalWidth,
-            int iconH
+            int singleRowH,
+            int blockH,
+            boolean showCooldown
     ) {
         int screenWidth = guiGraphics.guiWidth();
         int screenHeight = guiGraphics.guiHeight();
@@ -168,42 +231,46 @@ public final class StaminaHudOverlay {
         boolean reserveStackSpace = Math.abs(offsetX) <= 20 && Math.abs(offsetY) <= 12;
 
         if (position == ClientConfig.HudPosition.BELOW_CROSSHAIR) {
-            return new HorizontalOrigin((screenWidth - totalWidth) / 2 + offsetX, screenHeight / 2 + 15 + offsetY);
-        }
-        if (position == ClientConfig.HudPosition.ABOVE_HEALTH) {
-            int startX = screenWidth / 2 - 91 + offsetX;
-            int baseY = computeStackedY(mc, player, screenHeight, iconH, hasSurvivalBars, true, reserveStackSpace) + offsetY;
-            return new HorizontalOrigin(startX, baseY);
+            return new HorizontalLayout(screenWidth / 2 + offsetX, screenHeight / 2 + 15 + offsetY);
         }
 
-        int startX = screenWidth / 2 + 91 - totalWidth + offsetX;
-        int baseY = computeStackedY(mc, player, screenHeight, iconH, hasSurvivalBars, false, reserveStackSpace) + offsetY;
-        return new HorizontalOrigin(startX, baseY);
+        // Reserve space consistently based on showCooldown so adjacent HUD bars never jitter on dodge
+        int reserveHeight = blockH + 1 + (showCooldown ? 2 : 0);
+        boolean leftSide = position == ClientConfig.HudPosition.ABOVE_HEALTH;
+        StackContext stackCtx = new StackContext(
+                screenHeight,
+                singleRowH,
+                reserveHeight,
+                hasSurvivalBars,
+                leftSide,
+                reserveStackSpace
+        );
+        int anchorX = leftSide
+                ? screenWidth / 2 - 91 + offsetX
+                : screenWidth / 2 + 91 + offsetX;
+        int bottomRowY = computeStackedBottomRowY(mc, player, stackCtx) + offsetY;
+        return new HorizontalLayout(anchorX, bottomRowY);
     }
 
-    private static int computeStackedY(
+    private static int computeStackedBottomRowY(
             Minecraft mc,
             LocalPlayer player,
-            int screenHeight,
-            int iconH,
-            boolean hasSurvivalBars,
-            boolean leftSide,
-            boolean reserveSpace
+            StackContext ctx
     ) {
-        if (!hasSurvivalBars) {
+        if (!ctx.hasSurvivalBars()) {
             int baseOffset = player.jumpableVehicle() != null ? 33 : 25;
-            return screenHeight - baseOffset - iconH;
+            return ctx.screenHeight() - baseOffset - ctx.singleRowH();
         }
-        if (leftSide) {
-            int baseY = screenHeight - mc.gui.leftHeight + 9 - iconH;
-            if (reserveSpace) {
-                mc.gui.leftHeight += iconH + 1;
+        if (ctx.leftSide()) {
+            int baseY = ctx.screenHeight() - mc.gui.leftHeight + 9 - ctx.singleRowH();
+            if (ctx.reserveSpace() && ctx.reserveHeight() > 0) {
+                mc.gui.leftHeight += ctx.reserveHeight();
             }
             return baseY;
         }
-        int baseY = screenHeight - mc.gui.rightHeight + 9 - iconH;
-        if (reserveSpace) {
-            mc.gui.rightHeight += iconH + 1;
+        int baseY = ctx.screenHeight() - mc.gui.rightHeight + 9 - ctx.singleRowH();
+        if (ctx.reserveSpace() && ctx.reserveHeight() > 0) {
+            mc.gui.rightHeight += ctx.reserveHeight();
         }
         return baseY;
     }
@@ -252,6 +319,7 @@ public final class StaminaHudOverlay {
         }
 
         graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.disableBlend();
     }
 
     private static void drawLayeredTexture(
@@ -335,6 +403,12 @@ public final class StaminaHudOverlay {
             boolean verticalFill,
             RenderStyle style
     ) {
+        if (style.iconW() <= 2 || style.iconH() <= 2) {
+            int rgb = fill > 0.0F ? style.rgb() : 0x181C24;
+            int alpha = Math.clamp(Math.round((fill >= 0.999F ? 0xF2 : 0xA0) * style.opacity()), 0, 255);
+            graphics.fill(x, y, x + style.iconW(), y + style.iconH(), (alpha << 24) | rgb);
+            return;
+        }
         drawFallbackBorder(graphics, x, y, style);
         drawFallbackBackground(graphics, x, y, style);
         if (fill > 0.0F) {
@@ -476,7 +550,17 @@ public final class StaminaHudOverlay {
         graphics.setColor(r, g, b, alpha);
     }
 
-    private record HorizontalOrigin(int startX, int baseY) {
+    private record HorizontalLayout(int anchorX, int anchorY) {
+    }
+
+    private record StackContext(
+            int screenHeight,
+            int singleRowH,
+            int reserveHeight,
+            boolean hasSurvivalBars,
+            boolean leftSide,
+            boolean reserveSpace
+    ) {
     }
 
     private record RenderStyle(
@@ -487,6 +571,7 @@ public final class StaminaHudOverlay {
             int rgb,
             float opacity,
             boolean tintSingle,
+            boolean showCooldown,
             float cooldownProgress,
             float flashProgress,
             float emptyFlashProgress

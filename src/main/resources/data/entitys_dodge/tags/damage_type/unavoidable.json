@@ -3,12 +3,20 @@
   "values": [
     "#minecraft:bypasses_invulnerability",
     "#minecraft:is_fall",
-    "#minecraft:is_fire",
     "#minecraft:is_drowning",
     "#minecraft:is_freezing",
+    "minecraft:in_fire",
+    "minecraft:on_fire",
+    "minecraft:campfire",
+    "minecraft:lava",
+    "minecraft:hot_floor",
     "minecraft:starve",
     "minecraft:in_wall",
     "minecraft:magic",
-    "minecraft:wither"
+    "minecraft:wither",
+    "minecraft:dry_out",
+    "minecraft:cramming",
+    "minecraft:fly_into_wall",
+    "minecraft:dragon_breath"
   ]
 }

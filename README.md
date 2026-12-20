@@ -11,24 +11,24 @@
 ## Features
 
 - **8-Directional Dashing, Forward Roll & Dolphin Leap**
-  - Press **`R`** *(rebindable in Key Binds)* with `W / A / S / D` to dash in any of 8 movement directions, or stand still to backstep. Includes optional **double-tap `W/A/S/D`** triggering and **input buffering** (`3 ticks` default).
+  - Press **`R`** *(rebindable in Key Binds)* with `W / A / S / D` to dash in any of 8 movement directions, or stand still to backstep. Includes optional **double-tap `W/A/S/D`** triggering *(note: double-tapping `W` also triggers vanilla sprint)* and **input buffering** (`3 ticks` default).
   - Moving forward performs an acrobatic **Forward Roll**; moving backward or sideways performs a quick **Dash**.
-  - Works on the ground, mid-air *(with configurable downward fall dampening)*, and in water *(3D directional swim dashes)*. Launching out of water mid-swim performs a smooth **Dolphin Leap** arc with reduced gravity, splash-down blend, automatic swimming resumption, and multiplayer sync to other players.
+  - Works on the ground *(with `2`-tick coyote time when stepping off ledges/stairs without jumping)*, mid-air *(with configurable downward fall dampening and server-side fall distance reduction, default `3.0` blocks)*, and in water *(3D directional swim dashes)*. Launching out of water mid-swim performs a smooth **Dolphin Leap** arc with reduced gravity, splash-down blend, automatic swimming resumption, and multiplayer sync to other players.
   - Sensible movement restrictions *(configurable)*: blocked while sneaking (`Shift`), using items (eating, bow, shield — or interrupts item use if allowed), spinning with a Riptide trident, or crawling inside `1×1` tunnels, while remaining usable under `1.5`-block ceilings.
 - **Stamina System**
   - Default **3 stamina charges** (`2.05 s` per charge, `1.25 s` dodge cooldown) with a short pause after dodging (`0.55 s`) and a longer pause when fully depleted to `0` (`2.35 s`).
-  - Persistent stamina state across relogs and real-time synchronization between server and client.
+  - Persistent stamina state across relogs and End portal return, with real-time synchronization between server and client (including live `max_stamina` changes and `/dodge refill` cooldown sync).
 - **i-Frames & Perfect Dodge**
   - Brief invincibility window (`0.35 s` default) during a dodge against incoming hits, controlled via datapack `damage_type` tags (`unavoidable` and `prevents_perfect_dodge`).
-  - Evading an attack during i-frames triggers a **Perfect Dodge**: refunds `1` stamina charge, grants a brief **Speed I** boost, and triggers customizable spark particles, sound, and HUD flash.
+  - Evading an enemy attack, projectile (including Ghast and Blaze fireballs), or non-self explosion during i-frames triggers a **Perfect Dodge**: refunds `1` stamina charge, grants a brief **Speed I** boost, and triggers customizable spark particles, sound, and HUD flash. Self-inflicted damage and hits during vanilla post-hit cooldown (`invulnerableTime > 10`) do not grant Perfect Dodge rewards.
 - **Survival Balance**
-  - **Armor Weight:** Heavy armor slightly reduces dash speed and slows stamina recovery *(configurable)*.
-  - **Hunger & Exhaustion:** Adds light survival food exhaustion (`0.25` per dodge), weakens dashes and slows regen when hungry (`<= 3` drumsticks), and blocks dodging at `0` food points.
+  - **Armor Weight:** Both armor points and **armor toughness** reduce dash speed and slow stamina recovery *(default `armorToughnessWeight = 0.50`, `armorPowerPenaltyMax = 0.25`, `armorRegenPenaltyMax = 0.40` — full penalty reached on full Netherite)*. Note: existing `v1.1.0` config files keep their saved `0.20` / `0.30` values until reset with `R`.
+  - **Hunger & Exhaustion:** Adds light survival food exhaustion (`0.25` per dodge; `4.0 = half-drumstick`), weakens dashes and slows regen when hungry (`<= 3` drumsticks), and blocks dodging at `0` food points.
 - **Camera Modes & First-Person Animation Control**
   - Choose between **`STABLE`**, **`SUBTLE`**, or **`FULL_ROLL`** *(full 360-degree camera roll on forward rolls, plus underwater barrel roll)*, with smooth angle freezing when paused.
-  - Select **`First-Person Forward Roll Anim`** (`AUTO`, `DASH`, or `ROLL`) to switch forward rolls to a non-flipping dash animation in first person — works automatically with **First-person Model** or standalone.
+  - Select **`First-Person Forward Roll Anim`** (`AUTO`, `DASH`, or `ROLL`) to switch forward rolls to a non-flipping dash animation in first person — `AUTO` detects both **First-person Model** presence and its live toggle state (`F6`).
 - **Custom Tabbed Config Screen & Per-World Overrides**
-  - Built-in NeoForge mod config GUI with **Gameplay & Balance** and **HUD & Visuals** tabs, per-option reset (`R`), HEX color validation, live **Seconds / Ticks** toggle, and localized tooltips.
+  - Built-in responsive NeoForge mod config GUI with **Gameplay & Balance** and **HUD & Visuals** tabs, per-option reset (`R`), HEX color validation with live color swatch, live **Seconds / Ticks** toggle, localized tooltips, and thread-safe singleplayer saving.
   - Uses global `entitys_dodge-common.toml` by default, with an optional per-world `entitys_dodge-server.toml` override toggle in singleplayer.
   - Multiplayer-safe: all gameplay values are synced from the server and shown accurately (read-only) for non-host clients.
   - Includes **English (`en_us`)** and **Polish (`pl_pl`)** translations.
@@ -40,9 +40,11 @@
 | Component | Side | Requirement |
 | --- | --- | --- |
 | **Minecraft** | Both | `1.21.1` |
-| **NeoForge** | Both | `21.1.0` or newer |
+| **NeoForge** | Both | `21.1.0` – `21.1.x` |
 | **Player Animation Library (PAL)** | **Client** | `1.1.6+mc.1.21.1` *(not required on dedicated servers)* |
-| **First-person Model** | Client | Optional — supported seamlessly |
+| **First-person Model** | Client | Optional — live toggle (`F6`) supported seamlessly |
+
+> **Network Protocol Notice:** `v1.1.1` uses network protocol version **`2`** and is not multiplayer-compatible with `v1.1.0`. Both client and server must update together.
 
 ---
 
@@ -52,8 +54,8 @@ Root command: `/dodge` *(alias: `/entitysdodge`)*
 
 | Command | Permission | Description |
 | --- | --- | --- |
-| `/dodge info [target]` | All players *(OP 2 for others)* | Displays current/max stamina and effective regen, cooldown, i-frame, and power stats. |
-| `/dodge refill [target]` | OP level 2 | Refills stamina to max and clears cooldown and regen delay. |
+| `/dodge info [target]` | All players *(OP 2 for others)* | Displays current/max stamina and effective regen, cooldown, i-frame, and base ground dash power stats. |
+| `/dodge refill [target]` | OP level 2 | Refills stamina to max and clears cooldown and regen delay (synced immediately to client controls). |
 | `/dodge stamina set <amount> [target]` | OP level 2 | Sets current stamina charges within current max capacity. |
 | `/dodge stamina add <delta> [target]` | OP level 2 | Adds or subtracts current stamina charges. |
 | `/dodge max set <amount> [target]` | OP level 2 | Modifies max stamina capacity (`1–20`) via attribute modifier. |
@@ -66,7 +68,7 @@ Root command: `/dodge` *(alias: `/entitysdodge`)*
 
 ### Stamina HUD & Resource Packs
 
-If no custom textures are provided, the mod renders a crisp pixel-bordered fallback indicator that can be placed **Right of Hotbar** *(auto-shifts for left-handed offhand)*, **Above Food**, **Above Health** *(stacks cleanly with other HUD mods via `Gui#leftHeight` / `rightHeight`)*, or **Below Crosshair** with built-in or custom `#RRGGBB` color themes, a subtle cooldown progress bar, Perfect Dodge flash, and red flash when attempting to dodge with empty stamina.
+If no custom textures are provided, the mod renders crisp pixel-bordered fallback indicators that can be placed **Right of Hotbar** *(auto-shifts for left-handed offhand and wraps vertically on narrow screens)*, **Above Food**, **Above Health** *(wraps cleanly at 6 icons per row and reserves stable stack space via `Gui#leftHeight` / `rightHeight`)*, or **Below Crosshair** *(centered rows of 10)* with built-in or custom `#RRGGBB` color themes, a subtle cooldown progress bar, Perfect Dodge flash, and red flash when attempting to dodge with empty stamina or while blocked by hunger.
 
 Resource pack creators can drop custom `.png` icons into `assets/entitys_dodge/textures/gui/` *(or specify any `modid:name` namespace in `textureName`)*, reloadable in-game with **`F3 + T`**:
 
@@ -88,10 +90,12 @@ All mod sounds are registered `SoundEvent`s mapped in `assets/entitys_dodge/soun
 
 Customize i-frame bypasses and Perfect Dodge eligibility via `damage_type` tags:
 
-- `data/entitys_dodge/tags/damage_type/unavoidable.json` — damage types that bypass dodge i-frames.
-- `data/entitys_dodge/tags/damage_type/prevents_perfect_dodge.json` — damage types that can be evaded without triggering Perfect Dodge rewards.
+- `data/entitys_dodge/tags/damage_type/unavoidable.json` — damage types that bypass dodge i-frames (explicit environmental fire types such as `in_fire`, `on_fire`, `campfire`, `lava`, and `hot_floor` are unavoidable, while Ghast/Blaze fireballs remain dodgeable).
+- `data/entitys_dodge/tags/damage_type/prevents_perfect_dodge.json` — damage types that can be evaded without triggering Perfect Dodge rewards (`cactus`, `sweet_berry_bush`, `thorns`).
 
 ### Syncable Player Attributes (`/attribute` & Gear/Enchantments)
+
+Manual `/attribute ... base set` changes persist across dodges, relogs, dimension transfers, and End portal returns as long as the corresponding config value itself has not changed.
 
 - `entitys_dodge:max_stamina` *(default `3.0`, range `1.0–20.0`)*
 - `entitys_dodge:stamina_regen_speed` *(percentage multiplier, default `1.0`, range `0.1–10.0`)*
@@ -105,10 +109,10 @@ Customize i-frame bypasses and Perfect Dodge eligibility via `damage_type` tags:
 
 Package: `com.entityexep.entitys_dodge.api`
 
-- **`DodgeAPI`:** Static helpers to query/modify `DodgeAttributes`, `getEffectiveServerConfig()`, stamina (`getStaminaCharges`, `getMaxStaminaCharges`, `setStaminaCharges`, `addStaminaCharges`), timers (`getRemainingCooldownTicks`, `setCooldownTicks`, `getRemainingIFrameTicks`, `setIFrameTicks`), and state checks (`isDodgeInvulnerable`, `isActivelyDodging`, `isDolphinLeaping`, `getLastDodgeType`, `canPlayerDodgeInState`).
+- **`DodgeAPI`:** Static helpers to query/modify `DodgeAttributes`, `getEffectiveServerConfig()` *(returns the synced server snapshot on multiplayer clients)*, stamina (`getStaminaCharges`, `getMaxStaminaCharges`, `setStaminaCharges`, `addStaminaCharges`), timers (`getRemainingCooldownTicks`, `setCooldownTicks` — synced to client, `getRemainingIFrameTicks`, `setIFrameTicks`), and server-authoritative state checks (`isDodgeInvulnerable`, `isActivelyDodging`, `isDolphinLeaping`, `getLastDodgeType`, `canPlayerDodgeInState`).
 - **Events (fired on `NeoForge.EVENT_BUS`):**
   - `DodgeEvent.CanDodge` *(client & server, cancellable)* — prevent a dodge early and optionally provide an action-bar `setDenyMessage(Component)`.
-  - `DodgeEvent.Pre` *(server, cancellable)* — inspect or adjust `direction`, `power`, `upwardLift`, `staminaCost`, `iFrameTicks`, and `cooldownTicks`.
+  - `DodgeEvent.Pre` *(server, cancellable)* — inspect or adjust `direction`, `power`, `upwardLift`, `staminaCost`, `iFrameTicks`, and `cooldownTicks` (non-finite values are safely ignored/sanitized).
   - `DodgeEvent.Post` *(server)* — fired after a dodge is accepted and executed.
   - `DodgeEvent.Perfect` *(server, cancellable)* — customize `staminaRefund`, `speedBoostTicks`, `grantSpeedBoost`, `spawnParticles`, and `playSound` when an attack is evaded during i-frames.
 
@@ -143,6 +147,6 @@ Starting with **v1.1.1**, **Entity's Dash & Dodge** is licensed under **[All Rig
 
 Download only from official sources — bug reports from unofficial mirrors or unsupported Minecraft versions (only `1.21.1` is supported) are not supported:
 
-- **CurseForge:** https://www.curseforge.com/minecraft/mc-mods/entitys-dash-dodge
-- **Modrinth:** https://modrinth.com/mod/entitys-dash-and-dodge
-- **GitHub Releases:** https://github.com/EntityEXEp/Entity-s-dash-and-dodge/releases
+- **CurseForge:** [Entity's Dash & Dodge on CurseForge](https://www.curseforge.com/minecraft/mc-mods/entitys-dash-dodge)
+- **Modrinth:** [Entity's Dash & Dodge on Modrinth](https://modrinth.com/mod/entitys-dash-and-dodge)
+- **GitHub Releases:** [Entity-s-dash-and-dodge Releases](https://github.com/EntityEXEp/Entity-s-dash-and-dodge/releases)

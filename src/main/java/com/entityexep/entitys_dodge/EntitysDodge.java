@@ -37,6 +37,7 @@ public class EntitysDodge {
         NeoForge.EVENT_BUS.addListener(DodgeCommand::register);
         NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerLoggedOut);
+        NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerClone);
         NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerRespawn);
         NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerChangedDimension);
         NeoForge.EVENT_BUS.addListener(DodgeEvents::onPlayerTick);
@@ -47,8 +48,13 @@ public class EntitysDodge {
         modContainer.registerConfig(ModConfig.Type.SERVER, ServerWorldConfig.SPEC);
     }
 
+    /**
+     * NeoForge 1.21.1 does not provide RegisterClientPayloadHandlersEvent; playToClient handlers
+     * are routed through ClientPayloadHandler, which must never reference net.minecraft.client.*
+     * types in its fields or method signatures so dedicated servers stay safe.
+     */
     private void registerPayloads(RegisterPayloadHandlersEvent event) {
-        final PayloadRegistrar registrar = event.registrar("1");
+        final PayloadRegistrar registrar = event.registrar("2");
         registrar.playToServer(
                 DodgeRequestPayload.TYPE,
                 DodgeRequestPayload.STREAM_CODEC,

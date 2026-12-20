@@ -33,14 +33,53 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 public final class DodgeEvents {
+    private static final int REJECT_RESPONSE_INTERVAL_TICKS = 2;
+    private static final int REJECT_RESYNC_INTERVAL_TICKS = 4;
+
     private static final Map<UUID, Integer> LAST_SYNCED_REGEN_TICKS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> LAST_SYNCED_MAX_CHARGES = new ConcurrentHashMap<>();
     private static final Map<UUID, Integer> LAST_COOLDOWN_MAX = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> LAST_REQUEST_ID = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> LAST_REJECT_RESPONSE_TICK = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> LAST_REJECT_RESYNC_TICK = new ConcurrentHashMap<>();
+    private static final Map<UUID, Double> LAST_TICK_Y = new ConcurrentHashMap<>();
 
     private DodgeEvents() {
     }
 
     public static void recordCooldownMax(ServerPlayer player, int cooldownTicks) {
         LAST_COOLDOWN_MAX.put(player.getUUID(), Math.max(1, cooldownTicks));
+    }
+
+    public static void clearCooldownMax(ServerPlayer player) {
+        LAST_COOLDOWN_MAX.remove(player.getUUID());
+    }
+
+    public static void recordProcessedRequest(ServerPlayer player, int requestId) {
+        LAST_REQUEST_ID.put(player.getUUID(), requestId);
+    }
+
+    public static boolean tryAcquireRejectResponse(ServerPlayer player) {
+        return tryAcquireInterval(LAST_REJECT_RESPONSE_TICK, player, REJECT_RESPONSE_INTERVAL_TICKS);
+    }
+
+    public static boolean tryAcquireRejectResync(ServerPlayer player) {
+        return tryAcquireInterval(LAST_REJECT_RESYNC_TICK, player, REJECT_RESYNC_INTERVAL_TICKS);
+    }
+
+    private static boolean tryAcquireInterval(Map<UUID, Integer> map, ServerPlayer player, int minIntervalTicks) {
+        MinecraftServer server = player.getServer();
+        if (server == null) {
+            return true;
+        }
+        int nowTick = server.getTickCount();
+        UUID uuid = player.getUUID();
+        Integer lastTick = map.get(uuid);
+        if (lastTick != null && nowTick >= lastTick && nowTick - lastTick < minIntervalTicks) {
+            return false;
+        }
+        map.put(uuid, nowTick);
+        return true;
     }
 
     public static void syncStamina(ServerPlayer player) {
@@ -56,12 +95,14 @@ public final class DodgeEvents {
         }
 
         int regenNeeded = DodgeRules.computeEffectiveRegenTicks(player, settings);
-        LAST_SYNCED_REGEN_TICKS.put(player.getUUID(), regenNeeded);
+        UUID uuid = player.getUUID();
+        LAST_SYNCED_REGEN_TICKS.put(uuid, regenNeeded);
+        LAST_SYNCED_MAX_CHARGES.put(uuid, maxCharges);
 
         int cooldownTicks = Math.max(0, player.getData(DodgeAttachments.COOLDOWN_TICKS));
         int defaultMaxCooldown = DodgeRules.computeCooldownTicks(player, settings);
         int maxCooldown = cooldownTicks > 0
-                ? Math.max(cooldownTicks, LAST_COOLDOWN_MAX.getOrDefault(player.getUUID(), defaultMaxCooldown))
+                ? Math.max(cooldownTicks, LAST_COOLDOWN_MAX.getOrDefault(uuid, defaultMaxCooldown))
                 : defaultMaxCooldown;
 
         PacketDistributor.sendToPlayer(player, new StaminaSyncPayload(
@@ -73,7 +114,8 @@ public final class DodgeEvents {
                         player.getData(DodgeAttachments.STAMINA_DELAY_TICKS)
                 ),
                 new StaminaSyncPayload.CooldownState(cooldownTicks, maxCooldown),
-                perfectDodgeFlash
+                perfectDodgeFlash,
+                LAST_REQUEST_ID.getOrDefault(uuid, 0)
         ));
     }
 
@@ -117,6 +159,9 @@ public final class DodgeEvents {
 
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            LAST_REQUEST_ID.remove(player.getUUID());
+            LAST_TICK_Y.remove(player.getUUID());
+            player.setData(DodgeAttachments.COYOTE_TICKS, 0);
             syncServerConfig(player);
             syncStamina(player);
         }
@@ -125,14 +170,36 @@ public final class DodgeEvents {
     public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             clearForcedSwimPose(player);
-            LAST_SYNCED_REGEN_TICKS.remove(player.getUUID());
-            LAST_COOLDOWN_MAX.remove(player.getUUID());
+            player.setData(DodgeAttachments.COYOTE_TICKS, 0);
+            clearPlayerTracking(player.getUUID());
         }
     }
 
+    @SuppressWarnings("java:S1172") // Required parameter for NeoForge event listener signature
     public static void onServerStopping(ServerStoppingEvent event) {
         LAST_SYNCED_REGEN_TICKS.clear();
+        LAST_SYNCED_MAX_CHARGES.clear();
         LAST_COOLDOWN_MAX.clear();
+        LAST_REQUEST_ID.clear();
+        LAST_REJECT_RESPONSE_TICK.clear();
+        LAST_REJECT_RESYNC_TICK.clear();
+        LAST_TICK_Y.clear();
+    }
+
+    public static void onPlayerClone(PlayerEvent.Clone event) {
+        if (event.isWasDeath()) {
+            return;
+        }
+        if (!(event.getOriginal() instanceof ServerPlayer original)
+                || !(event.getEntity() instanceof ServerPlayer cloned)) {
+            return;
+        }
+        cloned.setData(DodgeAttachments.STAMINA_CHARGES, original.getData(DodgeAttachments.STAMINA_CHARGES));
+        cloned.setData(DodgeAttachments.STAMINA_REGEN_TICKS, original.getData(DodgeAttachments.STAMINA_REGEN_TICKS));
+        cloned.setData(DodgeAttachments.STAMINA_DELAY_TICKS, original.getData(DodgeAttachments.STAMINA_DELAY_TICKS));
+        cloned.setData(DodgeAttachments.LAST_CONFIG_MAX_STAMINA, original.getData(DodgeAttachments.LAST_CONFIG_MAX_STAMINA));
+        cloned.setData(DodgeAttachments.LAST_CONFIG_DODGE_POWER, original.getData(DodgeAttachments.LAST_CONFIG_DODGE_POWER));
+        cloned.setData(DodgeAttachments.LAST_CONFIG_IFRAME_SECONDS, original.getData(DodgeAttachments.LAST_CONFIG_IFRAME_SECONDS));
     }
 
     public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
@@ -141,6 +208,8 @@ public final class DodgeEvents {
         }
         Config.Snapshot settings = ServerWorldConfig.getEffectiveSnapshot();
         DodgeAttributes.applyConfigBaseValues(player, settings);
+        LAST_TICK_Y.remove(player.getUUID());
+        player.setData(DodgeAttachments.COYOTE_TICKS, 0);
 
         if (!event.isEndConquered()) {
             int maxCharges = DodgeRules.computeMaxStaminaCharges(player, settings);
@@ -153,6 +222,7 @@ public final class DodgeEvents {
             player.setData(DodgeAttachments.COOLDOWN_TICKS, 0);
             player.setData(DodgeAttachments.PERFECT_DODGE_TRIGGERED, false);
             LAST_COOLDOWN_MAX.remove(player.getUUID());
+            LAST_REQUEST_ID.remove(player.getUUID());
         }
         syncServerConfig(player);
         syncStamina(player);
@@ -161,6 +231,8 @@ public final class DodgeEvents {
     public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             clearForcedSwimPose(player);
+            LAST_TICK_Y.remove(player.getUUID());
+            player.setData(DodgeAttachments.COYOTE_TICKS, 0);
             syncServerConfig(player);
             syncStamina(player);
         }
@@ -172,8 +244,19 @@ public final class DodgeEvents {
         }
 
         tickTimers(player);
+        tickCoyoteTime(player);
         tickSwimPose(player);
         tickStaminaRegen(player);
+    }
+
+    private static void clearPlayerTracking(UUID uuid) {
+        LAST_SYNCED_REGEN_TICKS.remove(uuid);
+        LAST_SYNCED_MAX_CHARGES.remove(uuid);
+        LAST_COOLDOWN_MAX.remove(uuid);
+        LAST_REQUEST_ID.remove(uuid);
+        LAST_REJECT_RESPONSE_TICK.remove(uuid);
+        LAST_REJECT_RESYNC_TICK.remove(uuid);
+        LAST_TICK_Y.remove(uuid);
     }
 
     private static void tickTimers(ServerPlayer player) {
@@ -198,6 +281,43 @@ public final class DodgeEvents {
             if (nextCooldown == 0) {
                 LAST_COOLDOWN_MAX.remove(player.getUUID());
             }
+        }
+    }
+
+    private static void tickCoyoteTime(ServerPlayer player) {
+        double currentY = player.getY();
+        Double previousY = LAST_TICK_Y.put(player.getUUID(), currentY);
+        double dy = previousY != null ? currentY - previousY : 0.0;
+
+        boolean invalid = !player.isAlive()
+                || player.isSpectator()
+                || player.isInWater()
+                || player.isInLava()
+                || player.isPassenger()
+                || player.isSleeping()
+                || player.getAbilities().flying
+                || player.isFallFlying()
+                || player.isAutoSpinAttack()
+                || player.onClimbable()
+                || player.getData(DodgeAttachments.SWIM_POSE_TICKS) > 0;
+        if (invalid) {
+            player.setData(DodgeAttachments.COYOTE_TICKS, 0);
+            return;
+        }
+
+        if (player.onGround()) {
+            player.setData(DodgeAttachments.COYOTE_TICKS, DodgeRules.COYOTE_TIME_TICKS);
+            return;
+        }
+
+        if (dy > 0.08 || player.fallDistance > 1.5F) {
+            player.setData(DodgeAttachments.COYOTE_TICKS, 0);
+            return;
+        }
+
+        int coyote = player.getData(DodgeAttachments.COYOTE_TICKS);
+        if (coyote > 0) {
+            player.setData(DodgeAttachments.COYOTE_TICKS, coyote - 1);
         }
     }
 
@@ -287,6 +407,9 @@ public final class DodgeEvents {
     private static void tickStaminaRegen(ServerPlayer player) {
         Config.Snapshot settings = ServerWorldConfig.getEffectiveSnapshot();
         int maxCharges = DodgeRules.computeMaxStaminaCharges(player, settings);
+        Integer lastSyncedMax = LAST_SYNCED_MAX_CHARGES.get(player.getUUID());
+        boolean maxChanged = lastSyncedMax == null || lastSyncedMax != maxCharges;
+
         int rawCharges = player.getData(DodgeAttachments.STAMINA_CHARGES);
         if (rawCharges < 0 || rawCharges > maxCharges) {
             player.setData(DodgeAttachments.STAMINA_CHARGES, maxCharges);
@@ -299,25 +422,43 @@ public final class DodgeEvents {
         int delay = player.getData(DodgeAttachments.STAMINA_DELAY_TICKS);
         if (delay > 0) {
             player.setData(DodgeAttachments.STAMINA_DELAY_TICKS, delay - 1);
+            syncIfNeeded(player, maxChanged);
             return;
         }
 
         if (rawCharges < maxCharges) {
-            int regen = player.getData(DodgeAttachments.STAMINA_REGEN_TICKS) + 1;
-            int regenNeeded = DodgeRules.computeEffectiveRegenTicks(player, settings);
-            if (regen >= regenNeeded) {
-                player.setData(DodgeAttachments.STAMINA_CHARGES, rawCharges + 1);
-                player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
-                syncStamina(player);
-            } else {
-                player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, regen);
-                Integer lastSynced = LAST_SYNCED_REGEN_TICKS.get(player.getUUID());
-                if (lastSynced == null || lastSynced != regenNeeded) {
-                    syncStamina(player);
-                }
-            }
-        } else if (player.getData(DodgeAttachments.STAMINA_REGEN_TICKS) != 0) {
+            tickPartialRegen(player, settings, rawCharges, maxChanged);
+            return;
+        }
+
+        if (player.getData(DodgeAttachments.STAMINA_REGEN_TICKS) != 0) {
             player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
+        }
+        syncIfNeeded(player, maxChanged);
+    }
+
+    private static void tickPartialRegen(
+            ServerPlayer player,
+            Config.Snapshot settings,
+            int rawCharges,
+            boolean maxChanged
+    ) {
+        int regen = player.getData(DodgeAttachments.STAMINA_REGEN_TICKS) + 1;
+        int regenNeeded = DodgeRules.computeEffectiveRegenTicks(player, settings);
+        if (regen >= regenNeeded) {
+            player.setData(DodgeAttachments.STAMINA_CHARGES, rawCharges + 1);
+            player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
+            syncStamina(player);
+            return;
+        }
+        player.setData(DodgeAttachments.STAMINA_REGEN_TICKS, regen);
+        Integer lastSynced = LAST_SYNCED_REGEN_TICKS.get(player.getUUID());
+        syncIfNeeded(player, maxChanged || lastSynced == null || lastSynced != regenNeeded);
+    }
+
+    private static void syncIfNeeded(ServerPlayer player, boolean needed) {
+        if (needed) {
+            syncStamina(player);
         }
     }
 
@@ -339,7 +480,9 @@ public final class DodgeEvents {
         Config.Snapshot settings = ServerWorldConfig.getEffectiveSnapshot();
         if (!settings.enablePerfectDodge()
                 || Boolean.TRUE.equals(player.getData(DodgeAttachments.PERFECT_DODGE_TRIGGERED))
-                || source.is(DodgeDamageTags.PREVENTS_PERFECT_DODGE)) {
+                || source.is(DodgeDamageTags.PREVENTS_PERFECT_DODGE)
+                || source.getEntity() == player
+                || (player.invulnerableTime > 10 && !source.is(DamageTypeTags.BYPASSES_COOLDOWN))) {
             return;
         }
 

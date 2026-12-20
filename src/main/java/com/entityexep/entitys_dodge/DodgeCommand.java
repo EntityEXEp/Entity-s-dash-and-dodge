@@ -1,6 +1,7 @@
 package com.entityexep.entitys_dodge;
 
 import com.entityexep.entitys_dodge.api.DodgeAPI;
+import com.entityexep.entitys_dodge.api.DodgeType;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -136,6 +137,7 @@ public final class DodgeCommand {
         target.setData(DodgeAttachments.COOLDOWN_TICKS, 0);
         target.setData(DodgeAttachments.STAMINA_DELAY_TICKS, 0);
         target.setData(DodgeAttachments.STAMINA_REGEN_TICKS, 0);
+        DodgeEvents.clearCooldownMax(target);
         DodgeAPI.setStaminaCharges(target, maxCharges);
 
         source.sendSuccess(
@@ -253,12 +255,13 @@ public final class DodgeCommand {
         double regenSec = DodgeRules.computeEffectiveRegenTicks(target, settings) / 20.0;
         double cooldownSec = DodgeRules.computeCooldownTicks(target, settings) / 20.0;
         double iFrameSec = DodgeRules.computeIFrameTicks(target, settings) / 20.0;
-        double power = DodgeRules.computeDodgePower(
+        // Always report effective base ground dash power so values stay comparable across states
+        double basePower = DodgeRules.computeDodgePower(
                 target,
                 settings,
-                DodgeAPI.getLastDodgeType(target),
-                target.onGround(),
-                target.isInWater()
+                DodgeType.DASH_BACK,
+                true,
+                false
         );
 
         source.sendSuccess(
@@ -270,7 +273,7 @@ public final class DodgeCommand {
                         formatNum(regenSec),
                         formatNum(cooldownSec),
                         formatNum(iFrameSec),
-                        formatNum(power)
+                        formatNum(basePower)
                 ),
                 false
         );

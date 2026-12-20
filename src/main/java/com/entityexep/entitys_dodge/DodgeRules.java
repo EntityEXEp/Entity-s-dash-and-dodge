@@ -2,22 +2,40 @@ package com.entityexep.entitys_dodge;
 
 import com.entityexep.entitys_dodge.api.DodgeType;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 public final class DodgeRules {
+    public static final int COYOTE_TIME_TICKS = 2;
+
     private DodgeRules() {
     }
 
     public record DodgeContext(boolean onGround, boolean inWater, boolean swimming) {
     }
 
+    public static boolean isEffectivelyOnGround(Player player, int coyoteTicks) {
+        return player.onGround() || (!player.isInWater() && coyoteTicks > 0);
+    }
+
     public static boolean canDodgeInState(Player player, Config.Snapshot settings) {
         boolean inSwimLeap = player.getData(DodgeAttachments.SWIM_POSE_TICKS) > 0;
-        return canDodgeInState(player, settings, inSwimLeap);
+        int coyoteTicks = player.getData(DodgeAttachments.COYOTE_TICKS);
+        return canDodgeInState(player, settings, inSwimLeap, coyoteTicks);
     }
 
     public static boolean canDodgeInState(Player player, Config.Snapshot settings, boolean inSwimLeap) {
+        int coyoteTicks = player.getData(DodgeAttachments.COYOTE_TICKS);
+        return canDodgeInState(player, settings, inSwimLeap, coyoteTicks);
+    }
+
+    public static boolean canDodgeInState(
+            Player player,
+            Config.Snapshot settings,
+            boolean inSwimLeap,
+            int coyoteTicks
+    ) {
         if (!player.isAlive()
                 || player.isSpectator()
                 || player.isPassenger()
@@ -44,7 +62,7 @@ public final class DodgeRules {
             if (!settings.allowInWater()) {
                 return false;
             }
-        } else if (!player.onGround() && !settings.allowInAir()) {
+        } else if (!isEffectivelyOnGround(player, coyoteTicks) && !settings.allowInAir()) {
             return false;
         }
 
@@ -66,7 +84,19 @@ public final class DodgeRules {
     }
 
     public static double computeArmorFactor(Player player) {
-        return Math.min(1.0, Math.max(0, player.getArmorValue()) / 20.0);
+        return computeArmorFactor(player, 0.5);
+    }
+
+    public static double computeArmorFactor(Player player, Config.Snapshot settings) {
+        return computeArmorFactor(player, settings.armorToughnessWeight());
+    }
+
+    private static double computeArmorFactor(Player player, double toughnessWeight) {
+        double armor = Math.max(0.0, player.getArmorValue());
+        double weight = Math.max(0.0, toughnessWeight);
+        double toughness = Math.max(0.0, player.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
+        double denominator = 20.0 + 12.0 * weight;
+        return Mth.clamp((armor + toughness * weight) / denominator, 0.0, 1.0);
     }
 
     public static int computeMaxStaminaCharges(Player player, Config.Snapshot settings) {
@@ -89,7 +119,7 @@ public final class DodgeRules {
         double ticks = Math.max(1.0, regenSeconds * 20.0);
 
         if (settings.enableArmorWeight()) {
-            ticks *= 1.0 + computeArmorFactor(player) * settings.armorRegenPenaltyMax();
+            ticks *= 1.0 + computeArmorFactor(player, settings) * settings.armorRegenPenaltyMax();
         }
         if (isWeakByHunger(player, settings)) {
             ticks *= settings.weakDodgeRegenPenalty();
@@ -117,7 +147,7 @@ public final class DodgeRules {
             power *= settings.weakDodgeMultiplier();
         }
         if (settings.enableArmorWeight()) {
-            power *= 1.0 - computeArmorFactor(player) * settings.armorPowerPenaltyMax();
+            power *= 1.0 - computeArmorFactor(player, settings) * settings.armorPowerPenaltyMax();
         }
         return Math.max(0.0, power);
     }
@@ -179,6 +209,15 @@ public final class DodgeRules {
         player.setDeltaMovement(direction.x * power, vy, direction.z * power);
         if (context.onGround()) {
             player.resetFallDistance();
+        } else if (!player.level().isClientSide()
+                && !context.inWater()
+                && player.fallDistance > 0.0F
+                && settings.airDodgeFallDampening() > 0.0
+                && settings.airDodgeFallDistanceReduction() > 0.0) {
+            player.fallDistance = Math.max(
+                    0.0F,
+                    player.fallDistance - (float) settings.airDodgeFallDistanceReduction()
+            );
         }
     }
 }

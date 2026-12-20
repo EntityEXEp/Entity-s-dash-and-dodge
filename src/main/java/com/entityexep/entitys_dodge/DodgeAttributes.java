@@ -1,5 +1,6 @@
 package com.entityexep.entitys_dodge;
 
+import java.util.function.Supplier;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EntityType;
@@ -7,6 +8,7 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.entity.player.Player;
+import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.common.PercentageAttribute;
 import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -61,16 +63,45 @@ public final class DodgeAttributes {
         }
     }
 
+    /**
+     * Applies config defaults to attribute base values only when the config value has changed
+     * since it was last applied to this player, preserving manual /attribute base overrides.
+     */
     public static void applyConfigBaseValues(Player player, Config.Snapshot config) {
-        setBaseValueIfPresent(player, MAX_STAMINA, config.maxStaminaCharges());
-        setBaseValueIfPresent(player, DODGE_POWER, config.dodgePower());
-        setBaseValueIfPresent(player, IFRAME_DURATION, config.iFrameSeconds());
+        syncConfigBaseValue(
+                player,
+                MAX_STAMINA,
+                DodgeAttachments.LAST_CONFIG_MAX_STAMINA,
+                config.maxStaminaCharges()
+        );
+        syncConfigBaseValue(
+                player,
+                DODGE_POWER,
+                DodgeAttachments.LAST_CONFIG_DODGE_POWER,
+                config.dodgePower()
+        );
+        syncConfigBaseValue(
+                player,
+                IFRAME_DURATION,
+                DodgeAttachments.LAST_CONFIG_IFRAME_SECONDS,
+                config.iFrameSeconds()
+        );
     }
 
-    private static void setBaseValueIfPresent(Player player, Holder<Attribute> attribute, double value) {
+    private static void syncConfigBaseValue(
+            Player player,
+            Holder<Attribute> attribute,
+            Supplier<AttachmentType<Double>> lastAppliedAttachment,
+            double configValue
+    ) {
         AttributeInstance instance = player.getAttribute(attribute);
-        if (instance != null && Double.compare(instance.getBaseValue(), value) != 0) {
-            instance.setBaseValue(value);
+        if (instance == null) {
+            return;
+        }
+        double lastApplied = player.getData(lastAppliedAttachment);
+        if (Double.compare(lastApplied, configValue) != 0) {
+            instance.setBaseValue(configValue);
+            player.setData(lastAppliedAttachment, configValue);
         }
     }
 

@@ -11,6 +11,9 @@ import com.zigythebird.playeranimcore.animation.layered.modifier.AbstractFadeMod
 import com.zigythebird.playeranimcore.api.firstPerson.FirstPersonMode;
 import com.zigythebird.playeranimcore.easing.EasingType;
 import com.zigythebird.playeranimcore.enums.PlayState;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.ResourceLocation;
@@ -21,6 +24,7 @@ public final class DodgeAnimationHandler {
             ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "dodge_animation");
 
     private static final int ANIMATION_LAYER_PRIORITY = 1500;
+    private static final String FIRST_PERSON_MOD_ID = "firstperson";
 
     private static final ResourceLocation ANIM_ROLL_FORWARD =
             ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "roll_forward");
@@ -45,6 +49,8 @@ public final class DodgeAnimationHandler {
             ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "swim_right");
 
     private static boolean initialized = false;
+    private static boolean firstPersonApiResolved = false;
+    private static MethodHandle firstPersonEnabledHandle = null;
 
     private DodgeAnimationHandler() {
     }
@@ -142,7 +148,43 @@ public final class DodgeAnimationHandler {
             case DASH -> true;
             case ROLL -> false;
             case AUTO -> ClientConfig.CAMERA_MODE.get() != ClientConfig.CameraMode.FULL_ROLL
-                    && ModList.get().isLoaded("firstperson");
+                    && isFirstPersonModActive();
         };
+    }
+
+    private static boolean isFirstPersonModActive() {
+        if (!ModList.get().isLoaded(FIRST_PERSON_MOD_ID)) {
+            return false;
+        }
+        if (!firstPersonApiResolved) {
+            firstPersonApiResolved = true;
+            try {
+                Class<?> apiClass = Class.forName("dev.tr7zw.firstperson.api.FirstPersonAPI");
+                firstPersonEnabledHandle = MethodHandles.publicLookup().findStatic(
+                        apiClass,
+                        "isEnabled",
+                        MethodType.methodType(boolean.class)
+                );
+            } catch (ReflectiveOperationException | LinkageError ex) {
+                EntitysDodge.LOGGER.debug(
+                        "FirstPersonAPI.isEnabled() unavailable; falling back to mod presence check",
+                        ex
+                );
+                firstPersonEnabledHandle = null;
+            }
+        }
+        if (firstPersonEnabledHandle == null) {
+            return true;
+        }
+        try {
+            return (boolean) firstPersonEnabledHandle.invokeExact();
+        } catch (Throwable ex) { // MethodHandle#invokeExact declares throws Throwable
+            EntitysDodge.LOGGER.debug(
+                    "Failed to invoke FirstPersonAPI.isEnabled(); falling back to mod presence check",
+                    ex
+            );
+            firstPersonEnabledHandle = null;
+            return true;
+        }
     }
 }

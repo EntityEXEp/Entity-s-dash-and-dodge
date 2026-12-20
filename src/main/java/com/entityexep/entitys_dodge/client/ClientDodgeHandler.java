@@ -8,6 +8,8 @@ import com.entityexep.entitys_dodge.network.DodgeConfirmPayload;
 import com.entityexep.entitys_dodge.network.DodgeRequestPayload;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -17,6 +19,7 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
@@ -27,13 +30,17 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class ClientDodgeHandler {
     private static final int REQUEST_TIMEOUT_TICKS = 8;
+    private static final int STALE_SYNC_GUARD_MAX_TICKS = 10;
+    private static final int REJECT_RESTORE_VEL_MAX_TICKS = 3;
     private static final int SWIM_LAUNCH_WINDOW_TICKS = 10;
     private static final int SPLASH_BLEND_DURATION_TICKS = 8;
     private static final float SPLASH_BLEND_DURATION_F = 8.0F;
 
     private static final Map<Integer, RemoteLeapState> REMOTE_LEAPS = new ConcurrentHashMap<>();
+    private static final Deque<PoseStack> DOLPHIN_TILT_STACK = new ArrayDeque<>();
 
     private static int clientCooldownTicks = 0;
+    private static int clientCoyoteTicks = 0;
     private static int pendingRequestTicks = 0;
     private static int clientSwimPoseTicks = 0;
     private static boolean clientSwimAirborne = false;
@@ -43,18 +50,37 @@ public final class ClientDodgeHandler {
     private static float splashStartOffset = 0.0F;
     private static float splashBlendOffset = 0.0F;
     private static float prevSplashBlendOffset = 0.0F;
-    private static boolean dolphinTiltPushed = false;
     private static int inputBufferTicks = 0;
     private static int bufferedForward = 0;
     private static int bufferedStrafe = 0;
     private static int nextRequestId = 1;
     private static PredictedDodge activePrediction = null;
+    private static int activePredictionAgeTicks = 0;
 
     private ClientDodgeHandler() {
     }
 
     public static boolean isSwimLeaping() {
         return clientSwimPoseTicks > 0;
+    }
+
+    public static boolean shouldIgnoreStaminaSync(int lastProcessedRequestId) {
+        if (activePrediction == null) {
+            return false;
+        }
+        if (lastProcessedRequestId == activePrediction.requestId()) {
+            return false;
+        }
+        return activePredictionAgeTicks <= STALE_SYNC_GUARD_MAX_TICKS;
+    }
+
+    public static void onServerCooldownSynced(int cooldownTicks, int lastProcessedRequestId) {
+        if (activePrediction != null
+                && lastProcessedRequestId != activePrediction.requestId()
+                && activePredictionAgeTicks <= STALE_SYNC_GUARD_MAX_TICKS) {
+            return;
+        }
+        clientCooldownTicks = Math.max(0, cooldownTicks);
     }
 
     public static boolean requestOrBufferDodge(LocalPlayer player, int forwardInput, int strafeInput) {
@@ -75,7 +101,9 @@ public final class ClientDodgeHandler {
 
         boolean infinite = player.isCreative() && settings.infiniteStaminaInCreative();
         boolean hasStamina = infinite || ClientStaminaData.hasCharge();
-        if (isDodgeBlocked() && hasStamina && DodgeRules.canDodgeInState(player, settings, isSwimLeaping())) {
+        if (isDodgeBlocked()
+                && hasStamina
+                && DodgeRules.canDodgeInState(player, settings, isSwimLeaping(), clientCoyoteTicks)) {
             int bufferMax = ClientConfig.INPUT_BUFFER_TICKS.get();
             if (bufferMax > 0) {
                 inputBufferTicks = bufferMax;
@@ -113,7 +141,7 @@ public final class ClientDodgeHandler {
             fwd = -1;
         }
 
-        if (!DodgeRules.canDodgeInState(player, settings, isSwimLeaping())) {
+        if (!DodgeRules.canDodgeInState(player, settings, isSwimLeaping(), clientCoyoteTicks)) {
             if (flashIfUnavailable && DodgeRules.isBlockedByHunger(player, settings)) {
                 ClientStaminaData.triggerEmptyFlash();
             }
@@ -131,8 +159,9 @@ public final class ClientDodgeHandler {
             boolean infinite
     ) {
         DodgeType dodgeType = DodgeType.fromInput(fwd, str);
+        boolean effectiveOnGround = DodgeRules.isEffectivelyOnGround(player, clientCoyoteTicks);
         DodgeRules.DodgeContext ctx = new DodgeRules.DodgeContext(
-                player.onGround(),
+                effectiveOnGround,
                 player.isInWater(),
                 player.isSwimming()
         );
@@ -153,6 +182,7 @@ public final class ClientDodgeHandler {
         } else {
             pendingRequestTicks = REQUEST_TIMEOUT_TICKS;
             activePrediction = null;
+            activePredictionAgeTicks = 0;
         }
 
         PacketDistributor.sendToServer(new DodgeRequestPayload(
@@ -200,6 +230,7 @@ public final class ClientDodgeHandler {
         boolean swimDodge = ctx.inWater() && ctx.swimming();
         double power = DodgeRules.computeDodgePower(player, settings, dodgeType, ctx.onGround(), ctx.inWater());
         int cooldown = DodgeRules.computeCooldownTicks(player, settings);
+        Vec3 preDodgeVelocity = player.getDeltaMovement();
 
         DodgeRules.applyDodgeMotion(player, direction, power, settings.dodgeUpwardLift(), settings, ctx);
         DodgeCameraHandler.startDodge(dodgeType, ctx.inWater(), swimDodge);
@@ -208,9 +239,18 @@ public final class ClientDodgeHandler {
             startClientSwimPose(player, settings);
         }
 
+        clientCoyoteTicks = 0;
         clientCooldownTicks = cooldown;
         ClientStaminaData.onPredictedDodge(cooldown, infinite);
-        activePrediction = new PredictedDodge(requestId, dodgeType, direction, power, settings.dodgeUpwardLift());
+        activePrediction = new PredictedDodge(
+                requestId,
+                dodgeType,
+                direction,
+                power,
+                settings.dodgeUpwardLift(),
+                preDodgeVelocity
+        );
+        activePredictionAgeTicks = 0;
     }
 
     public static void confirmDodge(DodgeConfirmPayload payload) {
@@ -221,6 +261,7 @@ public final class ClientDodgeHandler {
 
         pendingRequestTicks = 0;
         clientCooldownTicks = Math.max(1, payload.cooldownTicks());
+        clientCoyoteTicks = 0;
 
         DodgeType dodgeType = payload.dodgeType();
         DodgeConfirmPayload.MotionData motion = payload.motion();
@@ -230,6 +271,7 @@ public final class ClientDodgeHandler {
 
         PredictedDodge prediction = activePrediction;
         activePrediction = null;
+        activePredictionAgeTicks = 0;
 
         if (payload.predicted() && prediction != null && prediction.requestId() == payload.requestId()) {
             reconcilePredictedDodge(player, settings, dodgeType, motion, direction, ctx, prediction);
@@ -272,14 +314,21 @@ public final class ClientDodgeHandler {
         pendingRequestTicks = 0;
 
         if (activePrediction != null && activePrediction.requestId() == requestId) {
+            PredictedDodge rejected = activePrediction;
+            int age = activePredictionAgeTicks;
             activePrediction = null;
-            clientCooldownTicks = 0;
+            activePredictionAgeTicks = 0;
+
+            clientCooldownTicks = Math.max(0, ClientStaminaData.getCooldownTicks());
             DodgeCameraHandler.clear();
             clearClientSwimPose(player);
             clearSplashBlend();
             if (player != null) {
                 DodgeAnimationHandler.stopDodge(player);
-                player.setDeltaMovement(0.0, player.getDeltaMovement().y, 0.0);
+                if (age <= REJECT_RESTORE_VEL_MAX_TICKS) {
+                    Vec3 prev = rejected.preDodgeVelocity();
+                    player.setDeltaMovement(prev.x, player.getDeltaMovement().y, prev.z);
+                }
             }
         }
 
@@ -312,7 +361,11 @@ public final class ClientDodgeHandler {
         if (pendingRequestTicks > 0) {
             pendingRequestTicks--;
         }
+        if (activePrediction != null && activePredictionAgeTicks <= STALE_SYNC_GUARD_MAX_TICKS) {
+            activePredictionAgeTicks++;
+        }
 
+        tickClientCoyoteTime(player);
         tickClientSwimPose(player);
         tickSplashBlend(player);
         tickRemoteLeaps();
@@ -328,6 +381,37 @@ public final class ClientDodgeHandler {
             if (!isDodgeBlocked() && player != null && tryInitiateDodge(player, bufferedForward, bufferedStrafe, false)) {
                 clearInputBuffer();
             }
+        }
+    }
+
+    private static void tickClientCoyoteTime(LocalPlayer player) {
+        boolean invalid = player == null
+                || !player.isAlive()
+                || player.isSpectator()
+                || player.isInWater()
+                || player.isInLava()
+                || player.isPassenger()
+                || player.isSleeping()
+                || player.getAbilities().flying
+                || player.isFallFlying()
+                || player.isAutoSpinAttack()
+                || player.onClimbable()
+                || isSwimLeaping();
+        if (invalid) {
+            clientCoyoteTicks = 0;
+            return;
+        }
+        if (player.onGround()) {
+            clientCoyoteTicks = DodgeRules.COYOTE_TIME_TICKS;
+            return;
+        }
+        double dy = player.getY() - player.yo;
+        if (player.input.jumping || dy > 0.08 || player.fallDistance > 1.5F) {
+            clientCoyoteTicks = 0;
+            return;
+        }
+        if (clientCoyoteTicks > 0) {
+            clientCoyoteTicks--;
         }
     }
 
@@ -401,7 +485,6 @@ public final class ClientDodgeHandler {
     }
 
     public static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
-        dolphinTiltPushed = false;
         Minecraft mc = Minecraft.getInstance();
         Player player = event.getEntity();
         if ((player == mc.player && mc.screen != null) || player.getPose() != Pose.SWIMMING) {
@@ -417,7 +500,7 @@ public final class ClientDodgeHandler {
         float bodyYaw = player.yBodyRotO + partialTick * Mth.wrapDegrees(player.yBodyRot - player.yBodyRotO);
         PoseStack poseStack = event.getPoseStack();
         poseStack.pushPose();
-        dolphinTiltPushed = true;
+        DOLPHIN_TILT_STACK.push(poseStack);
 
         poseStack.translate(0.0F, 0.3F, 0.0F);
         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - bodyYaw));
@@ -444,9 +527,8 @@ public final class ClientDodgeHandler {
     }
 
     public static void onRenderPlayerPost(RenderPlayerEvent.Post event) {
-        if (dolphinTiltPushed) {
-            dolphinTiltPushed = false;
-            event.getPoseStack().popPose();
+        if (!DOLPHIN_TILT_STACK.isEmpty() && DOLPHIN_TILT_STACK.peek() == event.getPoseStack()) {
+            DOLPHIN_TILT_STACK.pop().popPose();
         }
     }
 
@@ -515,6 +597,9 @@ public final class ClientDodgeHandler {
     }
 
     private static void applyAirborneDolphinGlide(LocalPlayer player, Config.Snapshot settings) {
+        if (player.isNoGravity() || player.hasEffect(MobEffects.LEVITATION)) {
+            return;
+        }
         double gravScale = Mth.clamp(settings.swimLeapGravityScale(), 0.2, 1.0);
         if (gravScale >= 1.0) {
             return;
@@ -634,9 +719,12 @@ public final class ClientDodgeHandler {
 
     public static void clear() {
         clientCooldownTicks = 0;
+        clientCoyoteTicks = 0;
         pendingRequestTicks = 0;
         activePrediction = null;
+        activePredictionAgeTicks = 0;
         REMOTE_LEAPS.clear();
+        DOLPHIN_TILT_STACK.clear();
         clearInputBuffer();
         DodgeCameraHandler.clear();
         LocalPlayer player = Minecraft.getInstance().player;
@@ -663,7 +751,8 @@ public final class ClientDodgeHandler {
             DodgeType dodgeType,
             Vec3 direction,
             double power,
-            double upwardLift
+            double upwardLift,
+            Vec3 preDodgeVelocity
     ) {
     }
 }

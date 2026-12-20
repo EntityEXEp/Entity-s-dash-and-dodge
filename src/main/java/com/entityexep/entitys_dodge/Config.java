@@ -20,6 +20,7 @@ public final class Config {
     public static final ModConfigSpec.BooleanValue ALLOW_IN_AIR;
     public static final ModConfigSpec.DoubleValue AIR_DODGE_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue AIR_DODGE_FALL_DAMPENING;
+    public static final ModConfigSpec.DoubleValue AIR_DODGE_FALL_DISTANCE_REDUCTION;
     public static final ModConfigSpec.BooleanValue ALLOW_IN_WATER;
     public static final ModConfigSpec.DoubleValue WATER_DODGE_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue SWIM_LEAP_POSE_SECONDS;
@@ -44,6 +45,7 @@ public final class Config {
     public static final ModConfigSpec.IntValue BLOCK_DODGE_HUNGER_THRESHOLD;
     public static final ModConfigSpec.DoubleValue DODGE_EXHAUSTION;
     public static final ModConfigSpec.BooleanValue ENABLE_ARMOR_WEIGHT;
+    public static final ModConfigSpec.DoubleValue ARMOR_TOUGHNESS_WEIGHT;
     public static final ModConfigSpec.DoubleValue ARMOR_POWER_PENALTY_MAX;
     public static final ModConfigSpec.DoubleValue ARMOR_REGEN_PENALTY_MAX;
 
@@ -81,9 +83,13 @@ public final class Config {
                 .translation(KEY_PREFIX + "airDodgeMultiplier")
                 .defineInRange("airDodgeMultiplier", 0.45, 0.1, 2.0);
         AIR_DODGE_FALL_DAMPENING = BUILDER
-                .comment("Reduces downward falling speed when air-dodging (0.0 = no dampening, 1.0 = cancels fall speed).")
+                .comment("Reduces downward falling speed when air-dodging (0.0 = no dampening, 1.0 = cancels fall speed). Fall damage reduction is controlled separately by airDodgeFallDistanceReduction.")
                 .translation(KEY_PREFIX + "airDodgeFallDampening")
                 .defineInRange("airDodgeFallDampening", 0.70, 0.0, 1.0);
+        AIR_DODGE_FALL_DISTANCE_REDUCTION = BUILDER
+                .comment("Blocks subtracted from accumulated server fallDistance when air-dodging while falling with airDodgeFallDampening > 0 (0.0 disables).")
+                .translation(KEY_PREFIX + "airDodgeFallDistanceReduction")
+                .defineInRange("airDodgeFallDistanceReduction", 3.0, 0.0, 12.0);
         ALLOW_IN_WATER = BUILDER
                 .comment("Allow dodging while in water.")
                 .translation(KEY_PREFIX + "allowInWater")
@@ -97,7 +103,7 @@ public final class Config {
                 .translation(KEY_PREFIX + "swimLeapPoseSeconds")
                 .defineInRange("swimLeapPoseSeconds", 1.50, 0.0, 3.0);
         SWIM_LEAP_GRAVITY_SCALE = BUILDER
-                .comment("Gravity multiplier while airborne in a dolphin leap out of water (lower = smoother, floatier arc; 1.0 = vanilla gravity).")
+                .comment("Gravity multiplier while airborne in a dolphin leap out of water (lower = smoother, floatier arc; 1.0 = vanilla gravity). Very low values may trigger strict server anti-cheat checks.")
                 .translation(KEY_PREFIX + "swimLeapGravityScale")
                 .defineInRange("swimLeapGravityScale", 0.62, 0.2, 1.0);
         BACKSTEP_WHEN_STILL = BUILDER
@@ -124,11 +130,11 @@ public final class Config {
 
         BUILDER.push("stamina");
         MAX_STAMINA_CHARGES = BUILDER
-                .comment("Maximum number of dodge stamina arrows.")
+                .comment("Maximum base number of dodge stamina charges.")
                 .translation(KEY_PREFIX + "maxStaminaCharges")
                 .defineInRange("maxStaminaCharges", 3, 1, 10);
         STAMINA_REGEN_SECONDS = BUILDER
-                .comment("Time in seconds to recharge one stamina arrow.")
+                .comment("Time in seconds to recharge one stamina charge.")
                 .translation(KEY_PREFIX + "staminaRegenSeconds")
                 .defineInRange("staminaRegenSeconds", 2.05, 0.25, 15.0);
         STAMINA_REGEN_DELAY_SECONDS = BUILDER
@@ -140,7 +146,7 @@ public final class Config {
                 .translation(KEY_PREFIX + "depletedRegenDelaySeconds")
                 .defineInRange("depletedRegenDelaySeconds", 2.35, 0.0, 10.0);
         RESET_REGEN_ON_DODGE = BUILDER
-                .comment("If true, dodging resets current partial arrow recharge progress back to 0.")
+                .comment("If true, dodging resets current partial charge recharge progress back to 0.")
                 .translation(KEY_PREFIX + "resetRegenOnDodge")
                 .define("resetRegenOnDodge", false);
         INFINITE_STAMINA_IN_CREATIVE = BUILDER
@@ -171,21 +177,25 @@ public final class Config {
                 .translation(KEY_PREFIX + "blockDodgeHungerThreshold")
                 .defineInRange("blockDodgeHungerThreshold", 0, 0, 20);
         DODGE_EXHAUSTION = BUILDER
-                .comment("Food exhaustion added per dodge in Survival (4.0 = 1 food point; 0.25 = 16 dodges per half-drumstick).")
+                .comment("Food exhaustion added per dodge in Survival (4.0 = half-drumstick; 0.25 = 16 dodges per half-drumstick).")
                 .translation(KEY_PREFIX + "dodgeExhaustion")
                 .defineInRange("dodgeExhaustion", 0.25, 0.0, 4.0);
         ENABLE_ARMOR_WEIGHT = BUILDER
-                .comment("Total armor points slightly reduce dodge speed and slow stamina recharge.")
+                .comment("Armor points and toughness slightly reduce dodge speed and slow stamina recharge.")
                 .translation(KEY_PREFIX + "enableArmorWeight")
                 .define("enableArmorWeight", true);
+        ARMOR_TOUGHNESS_WEIGHT = BUILDER
+                .comment("How strongly armor toughness contributes to armor weight: factor = clamp((armor + toughness * weight) / (20 + 12 * weight), 0, 1). Set 0.0 to ignore toughness.")
+                .translation(KEY_PREFIX + "armorToughnessWeight")
+                .defineInRange("armorToughnessWeight", 0.50, 0.0, 2.0);
         ARMOR_POWER_PENALTY_MAX = BUILDER
-                .comment("Maximum dodge speed reduction at 20+ armor points (0.20 = 20% shorter).")
+                .comment("Maximum dodge speed reduction at full armor weight (0.25 = 25% shorter; full Netherite at default weight).")
                 .translation(KEY_PREFIX + "armorPowerPenaltyMax")
-                .defineInRange("armorPowerPenaltyMax", 0.20, 0.0, 0.75);
+                .defineInRange("armorPowerPenaltyMax", 0.25, 0.0, 0.75);
         ARMOR_REGEN_PENALTY_MAX = BUILDER
-                .comment("Maximum stamina recharge slowdown at 20+ armor points (0.30 = 30% slower).")
+                .comment("Maximum stamina recharge slowdown at full armor weight (0.40 = 40% slower; full Netherite at default weight).")
                 .translation(KEY_PREFIX + "armorRegenPenaltyMax")
-                .defineInRange("armorRegenPenaltyMax", 0.30, 0.0, 2.0);
+                .defineInRange("armorRegenPenaltyMax", 0.40, 0.0, 2.0);
         BUILDER.pop();
 
         BUILDER.push("perfect_dodge");
@@ -198,7 +208,7 @@ public final class Config {
                 .translation(KEY_PREFIX + "enablePerfectDodge")
                 .define("enablePerfectDodge", true);
         PERFECT_DODGE_STAMINA_REFUND = BUILDER
-                .comment("Stamina arrows refunded on a Perfect Dodge.")
+                .comment("Stamina charges refunded on a Perfect Dodge.")
                 .translation(KEY_PREFIX + "perfectDodgeStaminaRefund")
                 .defineInRange("perfectDodgeStaminaRefund", 1, 0, 10);
         PERFECT_DODGE_SPEED_SECONDS = BUILDER
@@ -251,6 +261,7 @@ public final class Config {
                 getOrDefault(ALLOW_IN_AIR),
                 getOrDefault(AIR_DODGE_MULTIPLIER),
                 getOrDefault(AIR_DODGE_FALL_DAMPENING),
+                getOrDefault(AIR_DODGE_FALL_DISTANCE_REDUCTION),
                 getOrDefault(ALLOW_IN_WATER),
                 getOrDefault(WATER_DODGE_MULTIPLIER),
                 getOrDefault(SWIM_LEAP_POSE_SECONDS),
@@ -273,6 +284,7 @@ public final class Config {
                 getOrDefault(BLOCK_DODGE_HUNGER_THRESHOLD),
                 getOrDefault(DODGE_EXHAUSTION),
                 getOrDefault(ENABLE_ARMOR_WEIGHT),
+                getOrDefault(ARMOR_TOUGHNESS_WEIGHT),
                 getOrDefault(ARMOR_POWER_PENALTY_MAX),
                 getOrDefault(ARMOR_REGEN_PENALTY_MAX),
                 getOrDefault(IFRAME_SECONDS),
@@ -293,6 +305,7 @@ public final class Config {
                 ALLOW_IN_AIR.getDefault(),
                 AIR_DODGE_MULTIPLIER.getDefault(),
                 AIR_DODGE_FALL_DAMPENING.getDefault(),
+                AIR_DODGE_FALL_DISTANCE_REDUCTION.getDefault(),
                 ALLOW_IN_WATER.getDefault(),
                 WATER_DODGE_MULTIPLIER.getDefault(),
                 SWIM_LEAP_POSE_SECONDS.getDefault(),
@@ -315,6 +328,7 @@ public final class Config {
                 BLOCK_DODGE_HUNGER_THRESHOLD.getDefault(),
                 DODGE_EXHAUSTION.getDefault(),
                 ENABLE_ARMOR_WEIGHT.getDefault(),
+                ARMOR_TOUGHNESS_WEIGHT.getDefault(),
                 ARMOR_POWER_PENALTY_MAX.getDefault(),
                 ARMOR_REGEN_PENALTY_MAX.getDefault(),
                 IFRAME_SECONDS.getDefault(),
@@ -334,6 +348,7 @@ public final class Config {
             boolean allowInAir,
             double airDodgeMultiplier,
             double airDodgeFallDampening,
+            double airDodgeFallDistanceReduction,
             boolean allowInWater,
             double waterDodgeMultiplier,
             double swimLeapPoseSeconds,
@@ -356,6 +371,7 @@ public final class Config {
             int blockDodgeHungerThreshold,
             double dodgeExhaustion,
             boolean enableArmorWeight,
+            double armorToughnessWeight,
             double armorPowerPenaltyMax,
             double armorRegenPenaltyMax,
             double iFrameSeconds,
@@ -400,6 +416,7 @@ public final class Config {
             buf.writeBoolean(s.allowInAir());
             buf.writeDouble(s.airDodgeMultiplier());
             buf.writeDouble(s.airDodgeFallDampening());
+            buf.writeDouble(s.airDodgeFallDistanceReduction());
             buf.writeBoolean(s.allowInWater());
             buf.writeDouble(s.waterDodgeMultiplier());
             buf.writeDouble(s.swimLeapPoseSeconds());
@@ -422,6 +439,7 @@ public final class Config {
             ByteBufCodecs.VAR_INT.encode(buf, s.blockDodgeHungerThreshold());
             buf.writeDouble(s.dodgeExhaustion());
             buf.writeBoolean(s.enableArmorWeight());
+            buf.writeDouble(s.armorToughnessWeight());
             buf.writeDouble(s.armorPowerPenaltyMax());
             buf.writeDouble(s.armorRegenPenaltyMax());
             buf.writeDouble(s.iFrameSeconds());
@@ -441,6 +459,7 @@ public final class Config {
                     buf.readBoolean(),
                     buf.readDouble(),
                     buf.readDouble(),
+                    buf.readDouble(),
                     buf.readBoolean(),
                     buf.readDouble(),
                     buf.readDouble(),
@@ -463,6 +482,7 @@ public final class Config {
                     ByteBufCodecs.VAR_INT.decode(buf),
                     buf.readDouble(),
                     buf.readBoolean(),
+                    buf.readDouble(),
                     buf.readDouble(),
                     buf.readDouble(),
                     buf.readDouble(),

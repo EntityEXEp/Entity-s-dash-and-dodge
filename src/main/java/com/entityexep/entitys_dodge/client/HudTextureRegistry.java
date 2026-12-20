@@ -4,10 +4,12 @@ import com.entityexep.entitys_dodge.EntitysDodge;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
@@ -23,6 +25,7 @@ public final class HudTextureRegistry {
 
     private static final Map<String, TextureEntry> TEXTURES = new TreeMap<>();
     private static final Map<ResourceLocation, TextureEntry> EXTERNAL_CACHE = new TreeMap<>();
+    private static final Set<String> WARNED_MISSING = new HashSet<>();
 
     private static boolean vertCached = false;
     private static String cachedVertRaw = null;
@@ -38,6 +41,7 @@ public final class HudTextureRegistry {
     public static synchronized void reload(ResourceManager resourceManager) {
         TEXTURES.clear();
         EXTERNAL_CACHE.clear();
+        WARNED_MISSING.clear();
         vertCached = false;
         cachedVertRaw = null;
         cachedVertIcon = null;
@@ -95,6 +99,12 @@ public final class HudTextureRegistry {
                     : resolveNamed(name, vertical);
             if (specific != null) {
                 return specific;
+            }
+            if (WARNED_MISSING.add(name)) {
+                EntitysDodge.LOGGER.warn(
+                        "Custom HUD texture '{}' could not be found; falling back to auto/default bars.",
+                        requestedName
+                );
             }
         }
 

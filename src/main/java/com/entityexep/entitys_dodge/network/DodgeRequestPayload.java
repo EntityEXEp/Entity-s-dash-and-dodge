@@ -2,7 +2,6 @@ package com.entityexep.entitys_dodge.network;
 
 import com.entityexep.entitys_dodge.Config;
 import com.entityexep.entitys_dodge.DodgeAttachments;
-import com.entityexep.entitys_dodge.DodgeAttributes;
 import com.entityexep.entitys_dodge.DodgeEvents;
 import com.entityexep.entitys_dodge.DodgeRules;
 import com.entityexep.entitys_dodge.EntitysDodge;
@@ -59,8 +58,6 @@ public record DodgeRequestPayload(
         }
 
         Config.Snapshot settings = ServerWorldConfig.getEffectiveSnapshot();
-        DodgeAttributes.applyConfigBaseValues(player, settings);
-
         if (!canProcessRequest(player, payload, settings)) {
             return;
         }
@@ -75,7 +72,8 @@ public record DodgeRequestPayload(
             fwd = -1;
         }
 
-        boolean onGround = player.onGround();
+        int coyoteTicks = player.getData(DodgeAttachments.COYOTE_TICKS);
+        boolean onGround = DodgeRules.isEffectivelyOnGround(player, coyoteTicks);
         boolean inWater = player.isInWater();
         boolean swimming = player.isSwimming();
         DodgeType dodgeType = DodgeType.fromInput(fwd, str);
@@ -166,7 +164,12 @@ public record DodgeRequestPayload(
         );
         DodgeEvent.Pre preEvent = new DodgeEvent.Pre(player, dodgeType, preCtx, power, initialCost, initialIFrames);
         NeoForge.EVENT_BUS.post(preEvent);
-        if (preEvent.isCanceled() || preEvent.getPower() <= 0.0) {
+        double finalPower = preEvent.getPower();
+        double finalLift = preEvent.getUpwardLift();
+        if (preEvent.isCanceled()
+                || !Double.isFinite(finalPower)
+                || finalPower <= 0.0
+                || !Double.isFinite(finalLift)) {
             reject(player, payload.requestId(), null, true);
             return;
         }
@@ -178,8 +181,6 @@ public record DodgeRequestPayload(
         }
 
         Vec3 finalDir = preEvent.getDirection();
-        double finalPower = preEvent.getPower();
-        double finalLift = preEvent.getUpwardLift();
         int finalIFrames = Math.max(0, preEvent.getIFrameTicks());
         int finalCooldown = Math.max(1, preEvent.getCooldownTicks());
         boolean swimDodge = inWater && swimming;
@@ -192,6 +193,7 @@ public record DodgeRequestPayload(
             player.causeFoodExhaustion((float) settings.dodgeExhaustion());
         }
 
+        DodgeEvents.recordProcessedRequest(player, payload.requestId());
         DodgeEvents.syncStamina(player, false);
         PacketDistributor.sendToPlayer(player, new DodgeConfirmPayload(
                 payload.requestId(),
@@ -220,8 +222,12 @@ public record DodgeRequestPayload(
         NeoForge.EVENT_BUS.post(new DodgeEvent.Post(player, dodgeType, postCtx, finalPower, finalCost, finalIFrames));
     }
 
-    private static void reject(ServerPlayer player, int requestId, Component denyMessage, boolean resyncStamina) {
-        if (resyncStamina) {
+    private static void reject(ServerPlayer player, int requestId, Component denyMessage, boolean allowResync) {
+        if (!DodgeEvents.tryAcquireRejectResponse(player)) {
+            return;
+        }
+        DodgeEvents.recordProcessedRequest(player, requestId);
+        if (allowResync && DodgeEvents.tryAcquireRejectResync(player)) {
             DodgeEvents.syncStamina(player, false);
         }
         PacketDistributor.sendToPlayer(player, new DodgeRejectPayload(requestId, Optional.ofNullable(denyMessage)));
@@ -239,6 +245,7 @@ public record DodgeRequestPayload(
     ) {
         int activeTicks = dodgeType.isForwardRoll() ? 14 : 10;
         player.setData(DodgeAttachments.COOLDOWN_TICKS, cooldownTicks);
+        player.setData(DodgeAttachments.COYOTE_TICKS, 0);
         player.setData(DodgeAttachments.IFRAME_TICKS, iFrameTicks);
         player.setData(DodgeAttachments.ACTIVE_DODGE_TICKS, activeTicks);
         player.setData(DodgeAttachments.LAST_DODGE_TYPE, dodgeType.name());

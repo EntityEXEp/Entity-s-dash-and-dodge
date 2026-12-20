@@ -46,22 +46,48 @@ public final class DodgeAttachments {
             () -> AttachmentType.builder(() -> 0).build()
     );
 
-    // Current stamina charges (-1 means uninitialized; filled to max on first tick/login)
+    // Ground-grace ticks after stepping off a ledge without jumping (coyote time)
+    public static final Supplier<AttachmentType<Integer>> COYOTE_TICKS = ATTACHMENT_TYPES.register(
+            "coyote_ticks",
+            () -> AttachmentType.builder(() -> 0).build()
+    );
+
+    // Current stamina charges (-1 means uninitialized; filled to max on first tick/login).
+    // Copied across End portal return (!isWasDeath) in DodgeEvents.onPlayerClone.
     public static final Supplier<AttachmentType<Integer>> STAMINA_CHARGES = ATTACHMENT_TYPES.register(
             "stamina_charges",
             () -> AttachmentType.builder(() -> -1).serialize(Codec.INT).build()
     );
 
-    // Progress in ticks toward restoring the next stamina charge
+    // Progress in ticks toward restoring the next stamina charge.
+    // Copied across End portal return (!isWasDeath) in DodgeEvents.onPlayerClone.
     public static final Supplier<AttachmentType<Integer>> STAMINA_REGEN_TICKS = ATTACHMENT_TYPES.register(
             "stamina_regen_ticks",
             () -> AttachmentType.builder(() -> 0).serialize(Codec.INT).build()
     );
 
-    // Delay in ticks after dodging before stamina continues regenerating
+    // Delay in ticks after dodging before stamina continues regenerating.
+    // Copied across End portal return (!isWasDeath) in DodgeEvents.onPlayerClone.
     public static final Supplier<AttachmentType<Integer>> STAMINA_DELAY_TICKS = ATTACHMENT_TYPES.register(
             "stamina_delay_ticks",
             () -> AttachmentType.builder(() -> 0).build()
+    );
+
+    // Last config values applied to attribute base values (-1.0 sentinel = not applied yet).
+    // Copied across End portal return (!isWasDeath) only; intentionally reset on death.
+    public static final Supplier<AttachmentType<Double>> LAST_CONFIG_MAX_STAMINA = ATTACHMENT_TYPES.register(
+            "last_config_max_stamina",
+            () -> AttachmentType.builder(() -> -1.0).serialize(Codec.DOUBLE).build()
+    );
+
+    public static final Supplier<AttachmentType<Double>> LAST_CONFIG_DODGE_POWER = ATTACHMENT_TYPES.register(
+            "last_config_dodge_power",
+            () -> AttachmentType.builder(() -> -1.0).serialize(Codec.DOUBLE).build()
+    );
+
+    public static final Supplier<AttachmentType<Double>> LAST_CONFIG_IFRAME_SECONDS = ATTACHMENT_TYPES.register(
+            "last_config_iframe_seconds",
+            () -> AttachmentType.builder(() -> -1.0).serialize(Codec.DOUBLE).build()
     );
 
     // Name of the active/most recent DodgeType (used by Perfect Dodge events)

@@ -8,6 +8,12 @@ import com.entityexep.entitys_dodge.network.StaminaSyncPayload;
 import com.entityexep.entitys_dodge.network.SwimLeapSyncPayload;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
+/**
+ * Thin bridge invoked from {@code EntitysDodge#registerPayloads} on NeoForge 1.21.1.
+ * Must NEVER declare fields or method signatures referencing {@code net.minecraft.client.*}
+ * classes, because this class is referenced during common mod loading on dedicated servers.
+ */
+@SuppressWarnings("java:S1172") // Required IPayloadContext parameter for NeoForge IPayloadHandler
 public final class ClientPayloadHandler {
     private ClientPayloadHandler() {
     }
@@ -16,7 +22,8 @@ public final class ClientPayloadHandler {
         ClientStaminaData.updateFromServer(
                 payload.stamina(),
                 payload.cooldown(),
-                payload.perfectDodgeFlash()
+                payload.perfectDodgeFlash(),
+                payload.lastProcessedRequestId()
         );
     }
 

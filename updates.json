@@ -1,7 +1,7 @@
 {
   "homepage": "https://www.curseforge.com/minecraft/mc-mods/entitys-dash-dodge",
   "1.21.1": {
-    "1.1.1": "License updated to All Rights Reserved for v1.1.1+ (modpacks, videos, resource/datapacks, and API addons permitted), added NeoForge update checker, and updated mod metadata. Full changelog: https://github.com/EntityEXEp/Entity-s-dash-and-dodge/releases",
+    "1.1.1": "Bugfixes & polish release (network protocol v2): dodgeable Ghast/Blaze fireballs, armor toughness weight & tuned defaults (0.25/0.40), server-side air-dodge fall reduction (3.0 blocks), 2-tick coyote time, /dodge refill cooldown sync, live max_stamina HUD sync, preserved /attribute base values, prediction race & self-damage Perfect Dodge fixes, packet rate-limiting, nested render PoseStack safety, responsive config screen with HEX color swatch, HUD wrapping, First-person Model F6 live check, and license updated to All Rights Reserved (v1.0.0–v1.1.0 remain MIT). Full changelog: https://github.com/EntityEXEp/Entity-s-dash-and-dodge/releases",
     "1.1.0": "Released under the MIT License.",
     "1.0.0": "Initial release under the MIT License."
   },
