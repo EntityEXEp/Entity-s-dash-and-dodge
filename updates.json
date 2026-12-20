@@ -1,0 +1,12 @@
+{
+  "homepage": "https://www.curseforge.com/minecraft/mc-mods/entitys-dash-dodge",
+  "1.21.1": {
+    "1.1.1": "License updated to All Rights Reserved for v1.1.1+ (modpacks, videos, resource/datapacks, and API addons permitted), added NeoForge update checker, and updated mod metadata. Full changelog: https://github.com/EntityEXEp/Entity-s-dash-and-dodge/releases",
+    "1.1.0": "Released under the MIT License.",
+    "1.0.0": "Initial release under the MIT License."
+  },
+  "promos": {
+    "1.21.1-latest": "1.1.1",
+    "1.21.1-recommended": "1.1.1"
+  }
+}

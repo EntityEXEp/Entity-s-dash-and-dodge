@@ -1,21 +1,26 @@
 modLoader="javafml" #mandatory
 loaderVersion="${loader_version_range}" #mandatory
-license="${mod_license}"
+license="${mod_license}" #mandatory
+issueTrackerURL="https://github.com/EntityEXEp/Entity-s-dash-and-dodge/issues"
 
 [[mods]] #mandatory
 modId="${mod_id}" #mandatory
 version="${mod_version}" #mandatory
 displayName="${mod_name}" #mandatory
-logoFile="icon.png" #optional
+displayURL="https://www.curseforge.com/minecraft/mc-mods/entitys-dash-dodge"
+updateJSONURL="https://raw.githubusercontent.com/EntityEXEp/Entity-s-dash-and-dodge/1.21.1/updates.json"
+logoFile="icon.png"
+logoBlur=false
+credits="Animations powered by Player Animation Library (PAL) by ZigyTheBird."
 authors="EntityEXEp"
 description='''
-Adds responsive directional dashes, forward rolls, invincibility frames, Perfect Dodges, and dolphin-leap swim dashes to Minecraft combat. Features hybrid client prediction, input buffering, optional double-tap controls, syncable RPG attributes, datapack damage tags, customizable HUD & sounds, per-world overrides, and a public DodgeAPI for NeoForge 1.21.1.
+Adds responsive directional dashes, forward rolls, invincibility frames, Perfect Dodges, and dolphin-leap swim dashes to Minecraft combat. Features hybrid client prediction, input buffering, optional double-tap controls, syncable RPG attributes, datapack damage tags, customizable HUD & sounds, per-world overrides, and a public DodgeAPI for NeoForge 1.21.1. Player Animation Library is required on the client only.
 '''
 
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"
-    versionRange="[21.1.0,)"
+    versionRange="[21.1.0,21.2)"
     ordering="NONE"
     side="BOTH"
 
@@ -30,5 +35,6 @@ Adds responsive directional dashes, forward rolls, invincibility frames, Perfect
     modId="player_animation_library"
     type="required"
     versionRange="[1.1.6,2.0)"
-    ordering="NONE"
+    ordering="AFTER"
     side="CLIENT"
+    reason="Required on the client for dash, roll, and swim animations."

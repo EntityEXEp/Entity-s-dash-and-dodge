@@ -2,7 +2,7 @@
 
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-62B47A?style=flat-square)](https://minecraft.net)
 [![NeoForge](https://img.shields.io/badge/NeoForge-21.1.0+-F97316?style=flat-square)](https://neoforged.net)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
+[![License: All Rights Reserved](https://img.shields.io/badge/License-All%20Rights%20Reserved-red?style=flat-square)](LICENSE)
 
 **Entity's Dash & Dodge** is a server-authoritative, highly customizable combat mobility mod for Minecraft **1.21.1 (NeoForge)** featuring hybrid client prediction, directional dashes, forward combat rolls, dolphin-leap underwater swim dashes, invincibility frames (i-frames), a Perfect Dodge reward system, smooth animations powered by **Player Animation Library (PAL)**, RPG player attributes, and a clean public developer API.
 
@@ -130,6 +130,19 @@ The compiled mod JAR (`entitys_dodge-<version>.jar`) and sources JAR (`entitys_d
 
 ---
 
-## License
+## License & Official Downloads
 
-This project is licensed under the [MIT License](LICENSE).
+Starting with **v1.1.1**, **Entity's Dash & Dodge** is licensed under **[All Rights Reserved](LICENSE)** *(earlier releases, including v1.0.0 and v1.1.0, remain under the MIT License)*.
+
+- **Modpacks:** Allowed in **CurseForge** and **Modrinth** modpacks via their official platforms (with credit and a link to the official project page).
+- **Content creation:** Free to use in videos, streams, screenshots, and reviews (monetization allowed).
+- **Addons / Resource Packs / Datapacks / Translations:** Allowed without copying or redistributing the mod's code or JAR (`com.entityexep.entitys_dodge.api` may be used as a dependency).
+- **Redistribution:** Re-uploading or mirroring the mod `.jar` on third-party sites (such as 9Minecraft) is **not permitted**.
+
+### Official Downloads Only
+
+Download only from official sources — bug reports from unofficial mirrors or unsupported Minecraft versions (only `1.21.1` is supported) are not supported:
+
+- **CurseForge:** https://www.curseforge.com/minecraft/mc-mods/entitys-dash-dodge
+- **Modrinth:** https://modrinth.com/mod/entitys-dash-and-dodge
+- **GitHub Releases:** https://github.com/EntityEXEp/Entity-s-dash-and-dodge/releases

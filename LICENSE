@@ -1,21 +1,32 @@
-MIT License
+All Rights Reserved
 
 Copyright (c) 2026 EntityEXEp
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This license applies to the original source code, compiled builds, assets,
+textures, sounds, documentation, and branding of "Entity's Dash & Dodge"
+(excluding third-party files such as the Gradle Wrapper under Apache-2.0
+and external dependencies such as Player Animation Library).
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+You are NOT allowed to:
+- Re-upload, mirror, or redistribute the mod (.jar) on third-party websites
+  or launchers without explicit written permission.
+- Distribute modified versions, forks, or unofficial ports of this mod.
+- Reuse the source code or assets in other projects without permission.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Explicit Permissions (granted without asking):
+- Modpacks: You MAY include this mod in modpacks hosted on CurseForge or
+  Modrinth (using their official manifest/launcher systems, without bundling
+  the .jar externally), provided credit and a link to the official project
+  page are kept.
+- Content Creation: You MAY use this mod in videos, livestreams, screenshots,
+  and reviews (including monetized content).
+- Resource Packs / Datapacks / Translations: You MAY create and publish
+  resource packs, datapacks, or translations that override or extend this
+  mod's resources (without redistributing mod code or JARs).
+- Addons & Integrations: You MAY depend on this mod's public API package
+  (com.entityexep.entitys_dodge.api) to build addons or integrations,
+  provided you do not copy or redistribute this mod's code or JAR.
+
+Prior Releases:
+Versions released prior to v1.1.1 (including v1.0.0 and v1.1.0) remain
+available under the MIT License originally attached to those releases.
