@@ -1,32 +1,70 @@
-All Rights Reserved
+ALL RIGHTS RESERVED
 
 Copyright (c) 2026 EntityEXEp
 
-This license applies to the original source code, compiled builds, assets,
-textures, sounds, documentation, and branding of "Entity's Dash & Dodge"
-(excluding third-party files such as the Gradle Wrapper under Apache-2.0
-and external dependencies such as Player Animation Library).
+This license applies to the original source code, compiled builds (.jar),
+assets, textures, sounds, documentation, and branding of
+"Entity's Dash & Dodge", excluding third-party components that retain their
+own licenses (such as the Gradle Wrapper under Apache-2.0 and external
+dependencies such as Player Animation Library under MIT).
 
 You are NOT allowed to:
-- Re-upload, mirror, or redistribute the mod (.jar) on third-party websites
-  or launchers without explicit written permission.
-- Distribute modified versions, forks, or unofficial ports of this mod.
-- Reuse the source code or assets in other projects without permission.
+- Re-upload, mirror, or redistribute the mod (.jar), unmodified builds, or
+  unmodified copies of the source code on third-party websites, launchers, or
+  platforms (such as 9Minecraft) without explicit written permission.
+- Distribute modified versions, custom builds, or unofficial ports of this mod
+  without explicit written permission.
+- Reuse the original source code or assets in other projects without explicit
+  written permission.
+- Sell, sublicense, place this mod behind a paywall (including paid downloads
+  or early access), or distribute it via ad-shortener/pay-per-click links
+  (such as Linkvertise or AdFly).
 
 Explicit Permissions (granted without asking):
-- Modpacks: You MAY include this mod in modpacks hosted on CurseForge or
-  Modrinth (using their official manifest/launcher systems, without bundling
-  the .jar externally), provided credit and a link to the official project
-  page are kept.
-- Content Creation: You MAY use this mod in videos, livestreams, screenshots,
-  and reviews (including monetized content).
-- Resource Packs / Datapacks / Translations: You MAY create and publish
-  resource packs, datapacks, or translations that override or extend this
-  mod's resources (without redistributing mod code or JARs).
-- Addons & Integrations: You MAY depend on this mod's public API package
-  (com.entityexep.entitys_dodge.api) to build addons or integrations,
-  provided you do not copy or redistribute this mod's code or JAR.
+- Modpacks: You may include this mod in modpacks hosted on CurseForge or
+  Modrinth using their official platform/manifest distribution systems (no
+  direct re-hosting of the .jar outside those platforms), provided credit and
+  a link to an official project page are preserved.
+- Servers: You may install and host this mod on private or public Minecraft
+  servers; players must obtain the mod from official sources.
+- Content Creation: You may feature this mod in videos, livestreams,
+  screenshots, and reviews (including monetized YouTube/Twitch content).
+- Resource Packs, Datapacks & Translations: You may create and publish
+  resource packs, datapacks, or translations that override or extend this mod's
+  resources, without redistributing mod code or JAR files.
+- Addons & Integrations: You may depend on this mod's public API package
+  (com.entityexep.entitys_dodge.api) to build addons or integrations, without
+  copying or redistributing this mod's source code or JAR files.
+- GitHub Viewing & Contributions: Viewing and forking the repository solely as
+  permitted by GitHub's Terms of Service (for example, to inspect code or
+  submit pull requests) is permitted; distributing modified builds or ports is
+  not. By submitting a pull request or other contribution, you grant the author
+  a perpetual, irrevocable, royalty-free right to use, modify, and distribute
+  it under this license (and any future license chosen for the project).
+
+Forks & Unofficial Ports (permission on request):
+If you would like to maintain a non-commercial fork or unofficial port
+(especially for unsupported Minecraft versions or other mod loaders), please
+open an issue on GitHub to request written permission:
+https://github.com/EntityEXEp/Entity-s-dash-and-dodge/issues
 
 Prior Releases:
-Versions released prior to v1.1.1 (including v1.0.0 and v1.1.0) remain
-available under the MIT License originally attached to those releases.
+Versions released prior to v1.1.1 (including v1.0.0 and v1.1.0) remain available
+under the MIT License originally attached to those releases. This license does
+not revoke rights already granted under the MIT License for those prior
+versions. Release v1.1.1 remains governed by the All Rights Reserved license
+notice shipped with that build; the clarifications in this file apply from the
+next release onward.
+
+Official Sources:
+- CurseForge: https://www.curseforge.com/minecraft/mc-mods/entitys-dash-dodge
+- Modrinth: https://modrinth.com/mod/entitys-dash-and-dodge
+- GitHub Releases: https://github.com/EntityEXEp/Entity-s-dash-and-dodge/releases
+
+Disclaimer of Warranty & Limitation of Liability:
+THIS MOD IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR OR
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY,
+INCLUDING CORRUPTED SAVES, CRASHES, DATA LOSS, OR INCOMPATIBILITIES, ARISING
+FROM, OUT OF, OR IN CONNECTION WITH THE MOD OR ITS USE.

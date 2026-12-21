@@ -138,10 +138,11 @@ The compiled mod JAR (`entitys_dodge-<version>.jar`) and sources JAR (`entitys_d
 
 Starting with **v1.1.1**, **Entity's Dash & Dodge** is licensed under **[All Rights Reserved](LICENSE)** *(earlier releases, including v1.0.0 and v1.1.0, remain under the MIT License)*.
 
-- **Modpacks:** Allowed in **CurseForge** and **Modrinth** modpacks via their official platforms (with credit and a link to the official project page).
+- **Modpacks & Servers:** Allowed in **CurseForge** and **Modrinth** modpacks via their official platforms (with credit and a link to the official project page), and on private or public Minecraft servers (players obtain the mod from official sources).
 - **Content creation:** Free to use in videos, streams, screenshots, and reviews (monetization allowed).
 - **Addons / Resource Packs / Datapacks / Translations:** Allowed without copying or redistributing the mod's code or JAR (`com.entityexep.entitys_dodge.api` may be used as a dependency).
-- **Redistribution:** Re-uploading or mirroring the mod `.jar` on third-party sites (such as 9Minecraft) is **not permitted**.
+- **Forks & Unofficial Ports:** Require explicit written permission — open an issue on [GitHub Issues](https://github.com/EntityEXEp/Entity-s-dash-and-dodge/issues) for non-commercial port/fork requests.
+- **Not Allowed:** Re-uploading or mirroring the `.jar` on third-party sites (such as 9Minecraft), selling the mod, paywalls/early access, or ad-shortener links (such as Linkvertise/AdFly).
 
 ### Official Downloads Only
 
