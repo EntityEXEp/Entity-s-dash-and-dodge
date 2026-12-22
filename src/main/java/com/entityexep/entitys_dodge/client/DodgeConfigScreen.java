@@ -33,13 +33,14 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
+import org.lwjgl.glfw.GLFW;
 
 public class DodgeConfigScreen extends Screen {
     private static final String CONFIG_KEY_PREFIX = EntitysDodge.MODID + ".configuration.";
     private static final String SCREEN_KEY_PREFIX = EntitysDodge.MODID + ".config_screen.";
 
     private static final int HEADER_HEIGHT = 56;
-    private static final int FOOTER_HEIGHT = 36;
+    private static final int FOOTER_HEIGHT = 44;
     private static final int ITEM_HEIGHT = 25;
     private static final int MAX_ROW_WIDTH = 356;
     private static final int MAX_CONTROL_WIDTH = 130;
@@ -202,28 +203,13 @@ public class DodgeConfigScreen extends Screen {
         b3.setWidth(w3);
     }
 
-    private int computeRowWidth() {
-        int available = Math.max(200, this.width - 28);
-        return Math.min(MAX_ROW_WIDTH, available);
-    }
-
-    private int computeControlWidth(int rowWidth) {
-        if (rowWidth < 280) {
-            return 94;
-        }
-        if (rowWidth < 330) {
-            return 112;
-        }
-        return MAX_CONTROL_WIDTH;
-    }
-
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawCenteredString(this.font, this.title, this.width / 2, 9, 0xFFFFFF);
         if (this.hasInvalidHex) {
             Component warning = Component.translatable(SCREEN_KEY_PREFIX + "invalid_hex").withStyle(ChatFormatting.RED);
-            graphics.drawCenteredString(this.font, warning, this.width / 2, this.height - 40, 0xFFFFFF);
+            graphics.drawCenteredString(this.font, warning, this.width / 2, this.height - 41, 0xFFFFFF);
         }
     }
 
@@ -336,6 +322,8 @@ public class DodgeConfigScreen extends Screen {
             for (ModConfigSpec.ConfigValue<?> val : getClientConfigValues()) {
                 this.pendingClientValues.put(val, val.getDefault());
             }
+            this.customHexDraft = readString(this.pendingClientValues, ClientConfig.CUSTOM_COLOR_HEX);
+            this.hasInvalidHex = false;
         }
         rebuildEntries(true);
     }
@@ -374,13 +362,19 @@ public class DodgeConfigScreen extends Screen {
         }
         // Apply and persist on the integrated server thread to avoid torn reads across fields
         server.execute(() -> {
-            ServerWorldConfig.OVERRIDE_COMMON_CONFIG.set(worldOverride);
+            boolean overrideChanged = ServerWorldConfig.OVERRIDE_COMMON_CONFIG.getAsBoolean() != worldOverride;
+            if (overrideChanged) {
+                ServerWorldConfig.OVERRIDE_COMMON_CONFIG.set(worldOverride);
+            }
             if (worldOverride) {
                 saveWorldFields(worldCopy);
+                ServerWorldConfig.SPEC.save();
             } else {
                 saveCommonFields(commonCopy);
+                if (overrideChanged) {
+                    ServerWorldConfig.SPEC.save();
+                }
             }
-            ServerWorldConfig.SPEC.save();
             syncPlayersOnServerThread(server);
         });
     }
@@ -417,9 +411,8 @@ public class DodgeConfigScreen extends Screen {
             return;
         }
         double previousScroll = preserveScroll ? this.list.getScrollAmount() : 0.0;
-        // Re-sync HEX draft and validity whenever widgets are rebuilt so Save cannot get stuck
-        this.customHexDraft = readString(this.pendingClientValues, ClientConfig.CUSTOM_COLOR_HEX);
-        this.hasInvalidHex = false;
+        // Preserve user HEX draft across rebuilds (tab switch, resize, unit toggle) and re-validate
+        recomputeHexValidity();
         this.list.clearAll();
 
         if (this.activeTab == Tab.GAMEPLAY) {
@@ -704,11 +697,13 @@ public class DodgeConfigScreen extends Screen {
 
         EditBox box = new EditBox(this.font, 0, 0, MAX_CONTROL_WIDTH, 20, label);
         box.setMaxLength(maxLength);
-        box.setValue(current);
+        String displayValue = hexValidation ? this.customHexDraft : current;
+        box.setValue(displayValue);
         if (hexValidation) {
             boolean customActive = getPendingArrowTheme() == ClientConfig.ArrowTheme.CUSTOM;
             box.setEditable(customActive);
             box.active = customActive;
+            box.setTextColor(ClientConfig.isValidHex(displayValue) ? 0xE0E0E0 : 0xFF5555);
         }
         box.setResponder(text -> handleTextChange(configValue, box, text, hexValidation));
 
@@ -769,30 +764,23 @@ public class DodgeConfigScreen extends Screen {
         }
     }
 
-    private ClientConfig.ArrowTheme getPendingArrowTheme() {
-        return readEnum(this.pendingClientValues, ClientConfig.ARROW_THEME, ClientConfig.ArrowTheme.values());
+    private void recomputeHexValidity() {
+        boolean isCustom = getPendingArrowTheme() == ClientConfig.ArrowTheme.CUSTOM;
+        this.hasInvalidHex = isCustom && !ClientConfig.isValidHex(this.customHexDraft);
     }
 
-    private void renderColorSwatch(GuiGraphics graphics, int x, int y) {
-        ClientConfig.ArrowTheme theme = getPendingArrowTheme();
-        boolean isCustom = theme == ClientConfig.ArrowTheme.CUSTOM;
-        boolean valid = !isCustom || ClientConfig.isValidHex(this.customHexDraft);
-
-        int borderColor;
-        int fillColor;
-        if (!isCustom) {
-            borderColor = 0xFF707070;
-            fillColor = 0xFF000000 | theme.rgb;
-        } else if (valid) {
-            borderColor = 0xFFE0E0E0;
-            fillColor = 0xFF000000 | ClientConfig.parseHexOrDefault(this.customHexDraft, ClientConfig.ArrowTheme.CYAN.rgb);
-        } else {
-            borderColor = 0xFFFF5555;
-            fillColor = 0xFF3A0E0E;
+    private static int resolveArrowDelta(int keyCode) {
+        if (keyCode == GLFW.GLFW_KEY_LEFT) {
+            return -1;
         }
+        if (keyCode == GLFW.GLFW_KEY_RIGHT) {
+            return 1;
+        }
+        return 0;
+    }
 
-        graphics.fill(x, y, x + SWATCH_SIZE, y + SWATCH_SIZE, borderColor);
-        graphics.fill(x + 1, y + 1, x + SWATCH_SIZE - 1, y + SWATCH_SIZE - 1, fillColor);
+    private ClientConfig.ArrowTheme getPendingArrowTheme() {
+        return readEnum(this.pendingClientValues, ClientConfig.ARROW_THEME, ClientConfig.ArrowTheme.values());
     }
 
     private Component buildTooltip(String key, ModConfigSpec.ConfigValue<?> configValue, String defaultText) {
@@ -1111,12 +1099,13 @@ public class DodgeConfigScreen extends Screen {
 
         @Override
         public int getRowWidth() {
-            return DodgeConfigScreen.this.computeRowWidth();
+            int available = Math.max(200, this.width - 28);
+            return Math.min(MAX_ROW_WIDTH, available);
         }
 
         @Override
         protected int getScrollbarPosition() {
-            return this.getRowRight() + 6;
+            return Math.min(this.width - 6, this.getRowRight() + 6);
         }
     }
 
@@ -1226,7 +1215,7 @@ public class DodgeConfigScreen extends Screen {
                 float partialTick
         ) {
             RowBounds bounds = new RowBounds(left, top, width, height);
-            int controlWidth = DodgeConfigScreen.this.computeControlWidth(width);
+            int controlWidth = computeControlWidth(width);
             int labelWidth = Math.max(40, width - (controlWidth + RESET_WIDTH + 10));
             renderLabel(graphics, bounds, labelWidth);
 
@@ -1289,14 +1278,52 @@ public class DodgeConfigScreen extends Screen {
             if (this.showColorSwatch) {
                 int swatchX = controlX + actualControlW + 4;
                 int swatchY = widgetY + (20 - SWATCH_SIZE) / 2;
-                DodgeConfigScreen.this.renderColorSwatch(graphics, swatchX, swatchY);
+                renderColorSwatch(graphics, swatchX, swatchY);
             }
 
             this.resetButton.setX(bounds.left() + bounds.width() - RESET_WIDTH);
             this.resetButton.setY(widgetY);
+            boolean invalidHexDraft = this.showColorSwatch
+                    && DodgeConfigScreen.this.getPendingArrowTheme() == ClientConfig.ArrowTheme.CUSTOM
+                    && !ClientConfig.isValidHex(DodgeConfigScreen.this.customHexDraft);
             this.resetButton.active = this.editable
-                    && !valuesEqual(this.currentSupplier.get(), this.configValue.getDefault());
+                    && (invalidHexDraft || !valuesEqual(this.currentSupplier.get(), this.configValue.getDefault()));
             this.resetButton.render(graphics, mouseX, mouseY, partialTick);
+        }
+
+        private static int computeControlWidth(int rowWidth) {
+            if (rowWidth < 280) {
+                return 94;
+            }
+            if (rowWidth < 330) {
+                return 112;
+            }
+            return MAX_CONTROL_WIDTH;
+        }
+
+        private void renderColorSwatch(GuiGraphics graphics, int x, int y) {
+            ClientConfig.ArrowTheme theme = DodgeConfigScreen.this.getPendingArrowTheme();
+            boolean isCustom = theme == ClientConfig.ArrowTheme.CUSTOM;
+            boolean valid = !isCustom || ClientConfig.isValidHex(DodgeConfigScreen.this.customHexDraft);
+
+            int borderColor;
+            int fillColor;
+            if (!isCustom) {
+                borderColor = 0xFF707070;
+                fillColor = 0xFF000000 | theme.rgb;
+            } else if (valid) {
+                borderColor = 0xFFE0E0E0;
+                fillColor = 0xFF000000 | ClientConfig.parseHexOrDefault(
+                        DodgeConfigScreen.this.customHexDraft,
+                        ClientConfig.ArrowTheme.CYAN.rgb
+                );
+            } else {
+                borderColor = 0xFFFF5555;
+                fillColor = 0xFF3A0E0E;
+            }
+
+            graphics.fill(x, y, x + SWATCH_SIZE, y + SWATCH_SIZE, borderColor);
+            graphics.fill(x + 1, y + 1, x + SWATCH_SIZE - 1, y + SWATCH_SIZE - 1, fillColor);
         }
 
         @Override
@@ -1341,6 +1368,20 @@ public class DodgeConfigScreen extends Screen {
         @Override
         protected void updateMessage() {
             setMessage(Component.literal(Integer.toString(readInt(this.draft, this.specValue))));
+        }
+
+        @Override
+        public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+            if (this.active && this.visible && this.max > this.min) {
+                int delta = resolveArrowDelta(keyCode);
+                if (delta != 0) {
+                    int next = Math.clamp((long) readInt(this.draft, this.specValue) + delta, this.min, this.max);
+                    this.draft.put(this.specValue, next);
+                    syncFromDraft();
+                    return true;
+                }
+            }
+            return super.keyPressed(keyCode, scanCode, modifiers);
         }
 
         @Override
@@ -1392,6 +1433,23 @@ public class DodgeConfigScreen extends Screen {
         }
 
         @Override
+        public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+            if (this.active && this.visible && this.max > this.min && this.step > 0.0) {
+                int delta = resolveArrowDelta(keyCode);
+                if (delta != 0) {
+                    double current = readDouble(this.draft, this.specValue);
+                    long steps = Math.round((current - this.min) / this.step) + delta;
+                    double snapped = Mth.clamp(this.min + steps * this.step, this.min, this.max);
+                    snapped = Math.round(snapped * 10000.0) / 10000.0;
+                    this.draft.put(this.specValue, snapped);
+                    syncFromDraft();
+                    return true;
+                }
+            }
+            return super.keyPressed(keyCode, scanCode, modifiers);
+        }
+
+        @Override
         protected void applyValue() {
             double raw = this.min + this.value * (this.max - this.min);
             long steps = Math.round((raw - this.min) / this.step);
@@ -1433,6 +1491,30 @@ public class DodgeConfigScreen extends Screen {
         @Override
         protected void updateMessage() {
             setMessage(Component.literal(formatTime(readDouble(this.draft, this.specValue))));
+        }
+
+        @Override
+        public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+            if (this.active && this.visible && this.maxSeconds > this.minSeconds) {
+                int delta = resolveArrowDelta(keyCode);
+                if (delta != 0) {
+                    double current = readDouble(this.draft, this.specValue);
+                    if (DodgeConfigScreen.this.showTimeInTicks) {
+                        int minTicks = Config.secondsToTicks(this.minSeconds);
+                        int maxTicks = Config.secondsToTicks(this.maxSeconds);
+                        int nextTicks = Math.clamp((long) Config.secondsToTicks(current) + delta, minTicks, maxTicks);
+                        this.draft.put(this.specValue, nextTicks / 20.0);
+                    } else {
+                        long steps = Math.round((current - this.minSeconds) / 0.05) + delta;
+                        double snapped = Mth.clamp(this.minSeconds + steps * 0.05, this.minSeconds, this.maxSeconds);
+                        snapped = Math.round(snapped * 100.0) / 100.0;
+                        this.draft.put(this.specValue, snapped);
+                    }
+                    syncFromDraft();
+                    return true;
+                }
+            }
+            return super.keyPressed(keyCode, scanCode, modifiers);
         }
 
         @Override

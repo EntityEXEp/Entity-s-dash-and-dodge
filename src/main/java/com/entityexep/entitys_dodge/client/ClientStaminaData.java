@@ -28,6 +28,8 @@ public final class ClientStaminaData {
     private static int emptyFlashTicks = 0;
     private static int prevEmptyFlashTicks = 0;
 
+    private static PredictionSnapshot prePrediction = null;
+
     private static Config.Snapshot serverConfig = Config.defaultsSnapshot();
     private static boolean worldOverrideActive = false;
 
@@ -49,12 +51,28 @@ public final class ClientStaminaData {
             prevPerfectFlashTicks = PERFECT_FLASH_DURATION_TICKS;
         }
 
-        // Keep freshly predicted state intact if an older routine server sync arrives mid-flight
+        // Keep freshly predicted state intact if an older routine server sync arrives mid-flight,
+        // while refreshing the rollback snapshot with the latest authoritative server state.
         if (ClientDodgeHandler.shouldIgnoreStaminaSync(lastProcessedRequestId)) {
             charges = Math.clamp(charges, 0, maxCharges);
+            int serverCharges = Math.clamp(stamina.charges(), 0, maxCharges);
+            int serverRegen = Math.max(0, stamina.regenTicks());
+            int serverCooldown = Math.max(0, cooldown.ticks());
+            prePrediction = new PredictionSnapshot(
+                    true,
+                    serverCharges,
+                    serverRegen,
+                    serverRegen,
+                    regenNeededTicks,
+                    Math.max(0, stamina.delayTicks()),
+                    serverCooldown,
+                    serverCooldown,
+                    Math.max(1, cooldown.maxTicks())
+            );
             return;
         }
 
+        prePrediction = null;
         charges = Math.clamp(stamina.charges(), 0, maxCharges);
         regenTicks = Math.max(0, stamina.regenTicks());
         prevRegenTicks = regenTicks;
@@ -73,6 +91,18 @@ public final class ClientStaminaData {
     }
 
     public static void onPredictedDodge(int cooldownDurationTicks, boolean infinite) {
+        prePrediction = new PredictionSnapshot(
+                initialized,
+                charges,
+                regenTicks,
+                prevRegenTicks,
+                regenNeededTicks,
+                delayTicks,
+                cooldownTicks,
+                prevCooldownTicks,
+                cooldownMaxTicks
+        );
+
         cooldownMaxTicks = Math.max(1, cooldownDurationTicks);
         cooldownTicks = cooldownMaxTicks;
         prevCooldownTicks = cooldownTicks;
@@ -91,6 +121,27 @@ public final class ClientStaminaData {
                     ? Math.max(baseDelay, serverConfig.getDepletedRegenDelayTicks())
                     : baseDelay;
         }
+    }
+
+    public static void rollbackPrediction() {
+        if (prePrediction == null) {
+            return;
+        }
+        PredictionSnapshot snap = prePrediction;
+        prePrediction = null;
+        initialized = snap.initialized();
+        charges = Math.clamp(snap.charges(), 0, maxCharges);
+        regenTicks = Math.max(0, snap.regenTicks());
+        prevRegenTicks = Math.max(0, snap.prevRegenTicks());
+        regenNeededTicks = Math.max(1, snap.regenNeededTicks());
+        delayTicks = Math.max(0, snap.delayTicks());
+        cooldownTicks = Math.max(0, snap.cooldownTicks());
+        prevCooldownTicks = Math.max(0, snap.prevCooldownTicks());
+        cooldownMaxTicks = Math.max(1, snap.cooldownMaxTicks());
+    }
+
+    public static void clearPredictionSnapshot() {
+        prePrediction = null;
     }
 
     public static void triggerEmptyFlash() {
@@ -114,6 +165,8 @@ public final class ClientStaminaData {
             emptyFlashTicks--;
         }
 
+        tickPrePrediction();
+
         if (!initialized) {
             return;
         }
@@ -134,6 +187,36 @@ public final class ClientStaminaData {
         }
     }
 
+    private static void tickPrePrediction() {
+        if (prePrediction == null) {
+            return;
+        }
+        int nextCooldown = Math.max(0, prePrediction.cooldownTicks() - 1);
+        int nextDelay = prePrediction.delayTicks();
+        int nextRegen = prePrediction.regenTicks();
+        int nextRegenNeeded = Math.max(1, prePrediction.regenNeededTicks());
+        if (prePrediction.initialized()) {
+            if (nextDelay > 0) {
+                nextDelay--;
+            } else if (prePrediction.charges() < maxCharges) {
+                nextRegen = Math.clamp(nextRegen + 1L, 0, Math.max(0, nextRegenNeeded - 1));
+            } else {
+                nextRegen = 0;
+            }
+        }
+        prePrediction = new PredictionSnapshot(
+                prePrediction.initialized(),
+                prePrediction.charges(),
+                nextRegen,
+                prePrediction.regenTicks(),
+                nextRegenNeeded,
+                nextDelay,
+                nextCooldown,
+                prePrediction.cooldownTicks(),
+                prePrediction.cooldownMaxTicks()
+        );
+    }
+
     public static void clear() {
         initialized = false;
         charges = 3;
@@ -149,6 +232,7 @@ public final class ClientStaminaData {
         prevPerfectFlashTicks = 0;
         emptyFlashTicks = 0;
         prevEmptyFlashTicks = 0;
+        prePrediction = null;
         serverConfig = Config.defaultsSnapshot();
         worldOverrideActive = false;
     }
@@ -178,7 +262,10 @@ public final class ClientStaminaData {
     }
 
     public static boolean isFull() {
-        return charges >= maxCharges && cooldownTicks <= 0 && emptyFlashTicks <= 0;
+        return charges >= maxCharges
+                && cooldownTicks <= 0
+                && emptyFlashTicks <= 0
+                && perfectFlashTicks <= 0;
     }
 
     public static boolean hasCharge() {
@@ -224,5 +311,18 @@ public final class ClientStaminaData {
             return Mth.clamp(smooth / (float) regenNeededTicks, 0.0F, 0.99F);
         }
         return 0.0F;
+    }
+
+    private record PredictionSnapshot(
+            boolean initialized,
+            int charges,
+            int regenTicks,
+            int prevRegenTicks,
+            int regenNeededTicks,
+            int delayTicks,
+            int cooldownTicks,
+            int prevCooldownTicks,
+            int cooldownMaxTicks
+    ) {
     }
 }

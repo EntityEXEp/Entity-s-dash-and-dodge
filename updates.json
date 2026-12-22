@@ -1,12 +1,13 @@
 {
   "homepage": "https://www.curseforge.com/minecraft/mc-mods/entitys-dash-dodge",
   "1.21.1": {
+    "1.1.2": "Bugfix release (network protocol v2, compatible with v1.1.1): fixed prediction rollback & ghost stamina/cooldown on rejected or timed-out requests, added Slow Falling guard to Dolphin Leap, persisted stamina depletion delay across relogs, added token-bucket reject rate-limiting, fixed Config Screen HEX reset button/draft preservation/warning overlap/narrow scrollbar/arrow-key slider stepping/redundant world-override reload, prevented double-tap ghost taps after closing GUIs, guarded HUD texture dimensions & namespaced lookup, kept Perfect Dodge flash visible with Hide HUD When Full, synced shallow-water FULL_ROLL camera pitch, restricted air-dodge fallDistance reduction to downward motion, compensated external max_stamina modifiers in /dodge max set/add (without hidden refill on set), and excluded bad_respawn_point explosions from Perfect Dodge. Full changelog: https://github.com/EntityEXEp/Entity-s-dash-and-dodge/releases",
     "1.1.1": "Bugfixes & polish release (network protocol v2): dodgeable Ghast/Blaze fireballs, armor toughness weight & tuned defaults (0.25/0.40), server-side air-dodge fall reduction (3.0 blocks), 2-tick coyote time, /dodge refill cooldown sync, live max_stamina HUD sync, preserved /attribute base values, prediction race & self-damage Perfect Dodge fixes, packet rate-limiting, nested render PoseStack safety, responsive config screen with HEX color swatch, HUD wrapping, First-person Model F6 live check, and license updated to All Rights Reserved (v1.0.0–v1.1.0 remain MIT). Full changelog: https://github.com/EntityEXEp/Entity-s-dash-and-dodge/releases",
     "1.1.0": "Released under the MIT License.",
     "1.0.0": "Initial release under the MIT License."
   },
   "promos": {
-    "1.21.1-latest": "1.1.1",
-    "1.21.1-recommended": "1.1.1"
+    "1.21.1-latest": "1.1.2",
+    "1.21.1-recommended": "1.1.2"
   }
 }

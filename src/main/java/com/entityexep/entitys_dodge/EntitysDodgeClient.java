@@ -113,7 +113,8 @@ public class EntitysDodgeClient {
             while (DODGE_KEY.get().consumeClick()) {
                 // Drain queued key presses while paused or inside a GUI screen
             }
-            clearDoubleTapState();
+            clearAllLastTapTicks();
+            syncMovementKeyDownStates(mc);
             return;
         }
 

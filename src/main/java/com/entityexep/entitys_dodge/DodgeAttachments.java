@@ -67,10 +67,10 @@ public final class DodgeAttachments {
     );
 
     // Delay in ticks after dodging before stamina continues regenerating.
-    // Copied across End portal return (!isWasDeath) in DodgeEvents.onPlayerClone.
+    // Persisted across relogs and copied across End portal return (!isWasDeath) in DodgeEvents.onPlayerClone.
     public static final Supplier<AttachmentType<Integer>> STAMINA_DELAY_TICKS = ATTACHMENT_TYPES.register(
             "stamina_delay_ticks",
-            () -> AttachmentType.builder(() -> 0).build()
+            () -> AttachmentType.builder(() -> 0).serialize(Codec.INT).build()
     );
 
     // Last config values applied to attribute base values (-1.0 sentinel = not applied yet).

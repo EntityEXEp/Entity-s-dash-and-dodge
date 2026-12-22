@@ -3,6 +3,7 @@
   "values": [
     "minecraft:cactus",
     "minecraft:sweet_berry_bush",
-    "minecraft:thorns"
+    "minecraft:thorns",
+    "minecraft:bad_respawn_point"
   ]
 }

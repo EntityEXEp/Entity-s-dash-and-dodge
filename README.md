@@ -17,7 +17,7 @@
   - Sensible movement restrictions *(configurable)*: blocked while sneaking (`Shift`), using items (eating, bow, shield — or interrupts item use if allowed), spinning with a Riptide trident, or crawling inside `1×1` tunnels, while remaining usable under `1.5`-block ceilings.
 - **Stamina System**
   - Default **3 stamina charges** (`2.05 s` per charge, `1.25 s` dodge cooldown) with a short pause after dodging (`0.55 s`) and a longer pause when fully depleted to `0` (`2.35 s`).
-  - Persistent stamina state across relogs and End portal return, with real-time synchronization between server and client (including live `max_stamina` changes and `/dodge refill` cooldown sync).
+  - Persistent stamina state (including the depleted regen pause) across relogs and End portal return, with real-time synchronization between server and client (including live `max_stamina` changes and `/dodge refill` cooldown sync).
 - **i-Frames & Perfect Dodge**
   - Brief invincibility window (`0.35 s` default) during a dodge against incoming hits, controlled via datapack `damage_type` tags (`unavoidable` and `prevents_perfect_dodge`).
   - Evading an enemy attack, projectile (including Ghast and Blaze fireballs), or non-self explosion during i-frames triggers a **Perfect Dodge**: refunds `1` stamina charge, grants a brief **Speed I** boost, and triggers customizable spark particles, sound, and HUD flash. Self-inflicted damage and hits during vanilla post-hit cooldown (`invulnerableTime > 10`) do not grant Perfect Dodge rewards.
@@ -25,10 +25,10 @@
   - **Armor Weight:** Both armor points and **armor toughness** reduce dash speed and slow stamina recovery *(default `armorToughnessWeight = 0.50`, `armorPowerPenaltyMax = 0.25`, `armorRegenPenaltyMax = 0.40` — full penalty reached on full Netherite)*. Note: existing `v1.1.0` config files keep their saved `0.20` / `0.30` values until reset with `R`.
   - **Hunger & Exhaustion:** Adds light survival food exhaustion (`0.25` per dodge; `4.0 = half-drumstick`), weakens dashes and slows regen when hungry (`<= 3` drumsticks), and blocks dodging at `0` food points.
 - **Camera Modes & First-Person Animation Control**
-  - Choose between **`STABLE`**, **`SUBTLE`**, or **`FULL_ROLL`** *(full 360-degree camera roll on forward rolls, plus underwater barrel roll)*, with smooth angle freezing when paused.
-  - Select **`First-Person Forward Roll Anim`** (`AUTO`, `DASH`, or `ROLL`) to switch forward rolls to a non-flipping dash animation in first person — `AUTO` detects both **First-person Model** presence and its live toggle state (`F6`).
+  - Choose between **`STABLE`**, **`SUBTLE`**, or **`FULL_ROLL`** *(full 360-degree camera roll on forward rolls — including shallow water — plus underwater barrel roll)*, with smooth angle freezing when paused.
+  - Select **`First-Person Forward Roll Anim`** (`AUTO`, `DASH`, or `ROLL`) to switch forward rolls to a non-flipping dash animation in first person — `AUTO` detects both **First-person Model** presence and its live toggle state (`F6`), and keeps the full flip when `cameraMode` is set to `FULL_ROLL`.
 - **Custom Tabbed Config Screen & Per-World Overrides**
-  - Built-in responsive NeoForge mod config GUI with **Gameplay & Balance** and **HUD & Visuals** tabs, per-option reset (`R`), HEX color validation with live color swatch, live **Seconds / Ticks** toggle, localized tooltips, and thread-safe singleplayer saving.
+  - Built-in responsive NeoForge mod config GUI with **Gameplay & Balance** and **HUD & Visuals** tabs, per-option reset (`R`), exact 1-step keyboard slider control (`←`/`→`), HEX color validation with live color swatch, live **Seconds / Ticks** toggle, localized tooltips, and thread-safe singleplayer saving.
   - Uses global `entitys_dodge-common.toml` by default, with an optional per-world `entitys_dodge-server.toml` override toggle in singleplayer.
   - Multiplayer-safe: all gameplay values are synced from the server and shown accurately (read-only) for non-host clients.
   - Includes **English (`en_us`)** and **Polish (`pl_pl`)** translations.
@@ -44,7 +44,7 @@
 | **Player Animation Library (PAL)** | **Client** | `1.1.6+mc.1.21.1` *(not required on dedicated servers)* |
 | **First-person Model** | Client | Optional — live toggle (`F6`) supported seamlessly |
 
-> **Network Protocol Notice:** `v1.1.1` uses network protocol version **`2`** and is not multiplayer-compatible with `v1.1.0`. Both client and server must update together.
+> **Network Protocol Notice:** `v1.1.1` and `v1.1.2` use network protocol version **`2`** (compatible with each other, not multiplayer-compatible with `v1.1.0`). Both client and server must update from `v1.1.0` together.
 
 ---
 
@@ -58,7 +58,7 @@ Root command: `/dodge` *(alias: `/entitysdodge`)*
 | `/dodge refill [target]` | OP level 2 | Refills stamina to max and clears cooldown and regen delay (synced immediately to client controls). |
 | `/dodge stamina set <amount> [target]` | OP level 2 | Sets current stamina charges within current max capacity. |
 | `/dodge stamina add <delta> [target]` | OP level 2 | Adds or subtracts current stamina charges. |
-| `/dodge max set <amount> [target]` | OP level 2 | Modifies max stamina capacity (`1–20`) via attribute modifier. |
+| `/dodge max set <amount> [target]` | OP level 2 | Modifies max stamina capacity (`1–20`) via attribute modifier, compensating external modifiers and keeping current charges clamped to the new max (does not refill). |
 | `/dodge max add <delta> [target]` | OP level 2 | Adjusts max stamina capacity relatively. |
 | `/dodge max reset [target]` | OP level 2 | Resets command max stamina modifier back to config default. |
 
@@ -90,8 +90,8 @@ All mod sounds are registered `SoundEvent`s mapped in `assets/entitys_dodge/soun
 
 Customize i-frame bypasses and Perfect Dodge eligibility via `damage_type` tags:
 
-- `data/entitys_dodge/tags/damage_type/unavoidable.json` — damage types that bypass dodge i-frames (explicit environmental fire types such as `in_fire`, `on_fire`, `campfire`, `lava`, and `hot_floor` are unavoidable, while Ghast/Blaze fireballs remain dodgeable).
-- `data/entitys_dodge/tags/damage_type/prevents_perfect_dodge.json` — damage types that can be evaded without triggering Perfect Dodge rewards (`cactus`, `sweet_berry_bush`, `thorns`).
+- `data/entitys_dodge/tags/damage_type/unavoidable.json` — damage types that bypass dodge i-frames (explicit environmental fire types such as `in_fire`, `on_fire`, `campfire`, `lava`, and `hot_floor`, as well as direct `magic`, are unavoidable; Ghast/Blaze fireballs and `indirect_magic` remain dodgeable).
+- `data/entitys_dodge/tags/damage_type/prevents_perfect_dodge.json` — damage types that can be evaded without triggering Perfect Dodge rewards (`cactus`, `sweet_berry_bush`, `thorns`, `bad_respawn_point`).
 
 ### Syncable Player Attributes (`/attribute` & Gear/Enchantments)
 

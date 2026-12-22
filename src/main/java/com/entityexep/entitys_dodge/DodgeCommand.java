@@ -180,12 +180,11 @@ public final class DodgeCommand {
         if (instance == null) {
             return 0;
         }
-        double base = instance.getBaseValue();
-        double delta = amount - base;
-        applyCommandBonusModifier(instance, delta);
+        int currentCharges = DodgeAPI.getStaminaCharges(target);
+        applyCommandBonusForTarget(instance, amount);
 
         int newMax = DodgeAPI.getMaxStaminaCharges(target);
-        DodgeAPI.setStaminaCharges(target, newMax);
+        DodgeAPI.setStaminaCharges(target, Math.min(newMax, currentCharges));
 
         source.sendSuccess(
                 () -> Component.translatable(CMD_STAMINA_MAX_SET, target.getDisplayName(), newMax),
@@ -201,13 +200,10 @@ public final class DodgeCommand {
         }
         int currentMax = DodgeAPI.getMaxStaminaCharges(target);
         int desiredMax = Math.clamp((long) currentMax + delta, 1, 20);
-        AttributeModifier existing = instance.getModifier(COMMAND_MAX_MODIFIER_ID);
-        double existingBonus = existing != null ? existing.amount() : 0.0;
-        double newBonus = existingBonus + (desiredMax - currentMax);
-        applyCommandBonusModifier(instance, newBonus);
+        int currentCharges = DodgeAPI.getStaminaCharges(target);
+        applyCommandBonusForTarget(instance, desiredMax);
 
         int newMax = DodgeAPI.getMaxStaminaCharges(target);
-        int currentCharges = DodgeAPI.getStaminaCharges(target);
         int nextCharges = delta > 0
                 ? Math.min(newMax, currentCharges + delta)
                 : Math.min(newMax, currentCharges);
@@ -234,6 +230,27 @@ public final class DodgeCommand {
                 true
         );
         return newMax;
+    }
+
+    private static void applyCommandBonusForTarget(AttributeInstance instance, int desiredValue) {
+        instance.removeModifier(COMMAND_MAX_MODIFIER_ID);
+        double withoutCmd = instance.getValue();
+        double delta = desiredValue - withoutCmd;
+        if (Math.abs(delta) < 1.0E-6) {
+            return;
+        }
+        applyCommandBonusModifier(instance, delta);
+        double actual = instance.getValue();
+        if (Math.abs(actual - desiredValue) <= 1.0E-4) {
+            return;
+        }
+        // Compensate multiplicative modifiers when neither reading was clamped to attribute bounds
+        if (withoutCmd > 1.0 && withoutCmd < 20.0 && actual > 1.0 && actual < 20.0) {
+            double slope = (actual - withoutCmd) / delta;
+            if (Math.abs(slope) > 1.0E-6) {
+                applyCommandBonusModifier(instance, delta / slope);
+            }
+        }
     }
 
     private static void applyCommandBonusModifier(AttributeInstance instance, double bonus) {

@@ -164,7 +164,7 @@
   "entitys_dodge.configuration.cameraFirstPersonOnly": "Efekty kamery tylko w 1. osobie",
   "entitys_dodge.configuration.cameraFirstPersonOnly.tooltip": "Stosuje efekty ruchu kamery wyłącznie w widoku z pierwszej osoby.",
   "entitys_dodge.configuration.firstPersonAnim": "Animacja przewrotu w 1. osobie",
-  "entitys_dodge.configuration.firstPersonAnim.tooltip": "Czy przewrót w przód w 1. osobie używa animacji zrywu: Auto (gdy mod FirstPerson jest włączony), Zryw (zawsze bez obrotu) lub Przewrót 360°.",
+  "entitys_dodge.configuration.firstPersonAnim.tooltip": "Czy przewrót w przód w 1. osobie używa animacji zrywu: Auto (gdy mod FirstPerson jest włączony i tryb kamery to nie Pełny obrót 360°), Zryw (zawsze bez obrotu) lub Przewrót 360°.",
 
   "entitys_dodge.configuration.controls": "Sterowanie",
   "entitys_dodge.configuration.controls.title": "Sterowanie",

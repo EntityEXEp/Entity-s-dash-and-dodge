@@ -38,7 +38,7 @@ public final class DodgeCameraHandler {
         if (mode == ClientConfig.CameraMode.FULL_ROLL) {
             if (activeSwimming && dodgeType.isForwardRoll()) {
                 durationTicks = SWIM_ROLL_DURATION_TICKS;
-            } else if (!inWater && dodgeType.isForwardRoll()) {
+            } else if (dodgeType.isForwardRoll()) {
                 durationTicks = FULL_ROLL_DURATION_TICKS;
             } else {
                 durationTicks = FULL_DASH_DURATION_TICKS;
@@ -106,10 +106,8 @@ public final class DodgeCameraHandler {
                 event.setRoll(event.getRoll() + 360.0F * easeFrontRoll(progress));
                 return;
             }
-            if (!activeInWater) {
-                event.setPitch(event.getPitch() + 360.0F * easeFrontRoll(progress));
-                return;
-            }
+            event.setPitch(event.getPitch() + 360.0F * easeFrontRoll(progress));
+            return;
         }
 
         float scale = (mode == ClientConfig.CameraMode.FULL_ROLL ? 1.45F : 1.0F)

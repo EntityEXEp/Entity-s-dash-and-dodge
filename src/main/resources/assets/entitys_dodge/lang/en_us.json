@@ -164,7 +164,7 @@
   "entitys_dodge.configuration.cameraFirstPersonOnly": "First-Person Camera Effects Only",
   "entitys_dodge.configuration.cameraFirstPersonOnly.tooltip": "Apply dodge camera motion only in first-person view.",
   "entitys_dodge.configuration.firstPersonAnim": "First-Person Forward Roll Anim",
-  "entitys_dodge.configuration.firstPersonAnim.tooltip": "Choose whether forward rolls use a dash animation in first-person view: Auto (only when FirstPerson mod is enabled), Dash (always dash), or Full Roll.",
+  "entitys_dodge.configuration.firstPersonAnim.tooltip": "Choose whether forward rolls use a dash animation in first-person view: Auto (when FirstPerson mod is enabled and Camera Mode is not Full Roll), Dash (always dash), or Full Roll.",
 
   "entitys_dodge.configuration.controls": "Controls",
   "entitys_dodge.configuration.controls.title": "Controls",

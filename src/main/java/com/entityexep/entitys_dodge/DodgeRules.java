@@ -211,6 +211,7 @@ public final class DodgeRules {
             player.resetFallDistance();
         } else if (!player.level().isClientSide()
                 && !context.inWater()
+                && currentY < 0.0
                 && player.fallDistance > 0.0F
                 && settings.airDodgeFallDampening() > 0.0
                 && settings.airDodgeFallDistanceReduction() > 0.0) {

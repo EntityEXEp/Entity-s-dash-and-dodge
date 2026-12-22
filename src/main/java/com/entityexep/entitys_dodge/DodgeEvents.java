@@ -33,14 +33,15 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 public final class DodgeEvents {
-    private static final int REJECT_RESPONSE_INTERVAL_TICKS = 2;
+    private static final int REJECT_RESPONSE_BURST = 3;
+    private static final int REJECT_RESPONSE_REFILL_INTERVAL_TICKS = 2;
     private static final int REJECT_RESYNC_INTERVAL_TICKS = 4;
 
     private static final Map<UUID, Integer> LAST_SYNCED_REGEN_TICKS = new ConcurrentHashMap<>();
     private static final Map<UUID, Integer> LAST_SYNCED_MAX_CHARGES = new ConcurrentHashMap<>();
     private static final Map<UUID, Integer> LAST_COOLDOWN_MAX = new ConcurrentHashMap<>();
     private static final Map<UUID, Integer> LAST_REQUEST_ID = new ConcurrentHashMap<>();
-    private static final Map<UUID, Integer> LAST_REJECT_RESPONSE_TICK = new ConcurrentHashMap<>();
+    private static final Map<UUID, RateBucket> REJECT_RESPONSE_BUCKETS = new ConcurrentHashMap<>();
     private static final Map<UUID, Integer> LAST_REJECT_RESYNC_TICK = new ConcurrentHashMap<>();
     private static final Map<UUID, Double> LAST_TICK_Y = new ConcurrentHashMap<>();
 
@@ -60,7 +61,34 @@ public final class DodgeEvents {
     }
 
     public static boolean tryAcquireRejectResponse(ServerPlayer player) {
-        return tryAcquireInterval(LAST_REJECT_RESPONSE_TICK, player, REJECT_RESPONSE_INTERVAL_TICKS);
+        MinecraftServer server = player.getServer();
+        if (server == null) {
+            return true;
+        }
+        int nowTick = server.getTickCount();
+        UUID uuid = player.getUUID();
+        RateBucket bucket = REJECT_RESPONSE_BUCKETS.get(uuid);
+        int tokens;
+        int lastRefillTick;
+        if (bucket == null || nowTick < bucket.lastRefillTick()) {
+            tokens = REJECT_RESPONSE_BURST;
+            lastRefillTick = nowTick;
+        } else {
+            int elapsed = nowTick - bucket.lastRefillTick();
+            int refilled = elapsed / REJECT_RESPONSE_REFILL_INTERVAL_TICKS;
+            if (refilled > 0) {
+                tokens = Math.min(REJECT_RESPONSE_BURST, bucket.tokens() + refilled);
+                lastRefillTick = bucket.lastRefillTick() + refilled * REJECT_RESPONSE_REFILL_INTERVAL_TICKS;
+            } else {
+                tokens = bucket.tokens();
+                lastRefillTick = bucket.lastRefillTick();
+            }
+        }
+        if (tokens <= 0) {
+            return false;
+        }
+        REJECT_RESPONSE_BUCKETS.put(uuid, new RateBucket(tokens - 1, lastRefillTick));
+        return true;
     }
 
     public static boolean tryAcquireRejectResync(ServerPlayer player) {
@@ -181,7 +209,7 @@ public final class DodgeEvents {
         LAST_SYNCED_MAX_CHARGES.clear();
         LAST_COOLDOWN_MAX.clear();
         LAST_REQUEST_ID.clear();
-        LAST_REJECT_RESPONSE_TICK.clear();
+        REJECT_RESPONSE_BUCKETS.clear();
         LAST_REJECT_RESYNC_TICK.clear();
         LAST_TICK_Y.clear();
     }
@@ -254,7 +282,7 @@ public final class DodgeEvents {
         LAST_SYNCED_MAX_CHARGES.remove(uuid);
         LAST_COOLDOWN_MAX.remove(uuid);
         LAST_REQUEST_ID.remove(uuid);
-        LAST_REJECT_RESPONSE_TICK.remove(uuid);
+        REJECT_RESPONSE_BUCKETS.remove(uuid);
         LAST_REJECT_RESYNC_TICK.remove(uuid);
         LAST_TICK_Y.remove(uuid);
     }
@@ -619,5 +647,8 @@ public final class DodgeEvents {
     private static boolean canEvadeDamageSource(DamageSource source) {
         return !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)
                 && !source.is(DodgeDamageTags.UNAVOIDABLE);
+    }
+
+    private record RateBucket(int tokens, int lastRefillTick) {
     }
 }

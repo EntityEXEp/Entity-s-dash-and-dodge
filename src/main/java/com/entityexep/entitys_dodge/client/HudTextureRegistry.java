@@ -119,15 +119,17 @@ public final class HudTextureRegistry {
         if (parsed == null) {
             return null;
         }
+        String basePath = parsed.getPath();
         if (parsed.getNamespace().equals(EntitysDodge.MODID)) {
-            String path = parsed.getPath();
-            if (path.startsWith(GUI_PREFIX)) {
-                path = path.substring(GUI_PREFIX.length());
+            String guiKey = basePath.startsWith(GUI_PREFIX)
+                    ? basePath.substring(GUI_PREFIX.length())
+                    : basePath;
+            ResolvedIcon indexed = resolveNamed(guiKey, vertical);
+            if (indexed != null || !basePath.startsWith("textures/")) {
+                return indexed;
             }
-            return resolveNamed(path, vertical);
         }
 
-        String basePath = parsed.getPath();
         if (!basePath.startsWith("textures/")) {
             basePath = GUI_PREFIX + basePath;
         }
@@ -178,7 +180,13 @@ public final class HudTextureRegistry {
     private static TextureEntry readTextureEntry(ResourceLocation id, Resource resource) {
         try (InputStream stream = resource.open();
              NativeImage image = NativeImage.read(stream)) {
-            return new TextureEntry(id, image.getWidth(), image.getHeight());
+            int width = image.getWidth();
+            int height = image.getHeight();
+            if (width <= 0 || height <= 0) {
+                EntitysDodge.LOGGER.warn("Ignoring HUD texture {} with invalid dimensions {}x{}", id, width, height);
+                return null;
+            }
+            return new TextureEntry(id, width, height);
         } catch (IOException ex) {
             EntitysDodge.LOGGER.warn("Failed to read HUD texture dimensions for {}", id, ex);
             return null;

@@ -301,6 +301,10 @@ public abstract class DodgeEvent extends PlayerEvent {
 
     /**
      * Fired on the server when incoming damage is evaded during dodge invincibility frames.
+     * Canceling suppresses only the current reward and does not prevent a later hit within the
+     * same i-frame window from firing {@code Perfect} again. Calling
+     * {@link #setGrantSpeedBoost(boolean) setGrantSpeedBoost(true)} only takes effect when
+     * {@code speedBoostTicks > 0}.
      */
     @SuppressWarnings("java:S110") // Inheriting from NeoForge's PlayerEvent already has 5 ancestors
     public static class Perfect extends DodgeEvent implements ICancellableEvent {
