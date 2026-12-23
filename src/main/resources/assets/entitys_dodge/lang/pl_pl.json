@@ -19,6 +19,7 @@
   "commands.entitys_dodge.stamina.clamped": "Ustawiono staminę uniku dla gracza %s na %s / %s (osiągnięto limit; użyj /dodge max set, aby zmienić pojemność).",
   "commands.entitys_dodge.max.set": "Ustawiono maksymalną pojemność staminy dla gracza %s na %s.",
   "commands.entitys_dodge.max.reset": "Przywrócono domyślną pojemność staminy dla gracza %s (%s).",
+  "commands.entitys_dodge.max.invalid_multiplier": "Nie można zmienić maksymalnej pojemności staminy dla gracza %s, ponieważ aktywne modyfikatory atrybutów zerują lub unieważniają mnożnik.",
   "commands.entitys_dodge.info": "%s | Stamina: %s/%s | Regen: %ss | Cooldown: %ss | i-Frames: %ss | Bazowa siła: %s",
 
   "entitys_dodge.configuration.title": "Konfiguracja Entity's Dash & Dodge",

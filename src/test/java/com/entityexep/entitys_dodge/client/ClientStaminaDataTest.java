@@ -6,21 +6,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.entityexep.entitys_dodge.Config;
 import com.entityexep.entitys_dodge.network.StaminaSyncPayload;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/**
- * Uwaga: ClientStaminaData.updateFromServer(...) wywołuje ClientDodgeHandler.onServerCooldownSynced(...),
- * co aktualizuje prywatne pole clientCooldownTicks w ClientDodgeHandler (bez dotykania Minecraft.getInstance()).
- * Nie mieszaj tych testów z przyszłymi testami stanu ClientDodgeHandler bez jawnego resetu.
- */
 class ClientStaminaDataTest {
     private static final float EPS = 1.0E-4F;
 
     @BeforeEach
+    @AfterEach
     void resetState() {
         ClientStaminaData.clear();
         ClientStaminaData.updateServerRules(Config.defaultsSnapshot(), false);
+        ClientDodgeHandler.resetStateForTests();
     }
 
     @Test

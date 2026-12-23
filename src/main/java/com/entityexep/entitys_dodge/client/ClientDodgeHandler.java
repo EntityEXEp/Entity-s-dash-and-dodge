@@ -272,12 +272,7 @@ public final class ClientDodgeHandler {
             return;
         }
 
-        if (consumeTimedOutRequestId(payload.requestId())) {
-            if (activePrediction == null) {
-                pendingRequestTicks = 0;
-                clientCooldownTicks = Math.max(1, payload.cooldownTicks());
-                ClientStaminaData.clearPredictionSnapshot();
-            }
+        if (handleTimedOutConfirm(payload.requestId())) {
             return;
         }
 
@@ -308,6 +303,18 @@ public final class ClientDodgeHandler {
         if (swimDodge) {
             startClientSwimPose(player, settings);
         }
+    }
+
+    static boolean handleTimedOutConfirm(int requestId) {
+        if (!consumeTimedOutRequestId(requestId)) {
+            return false;
+        }
+        // Keep the server-synced remaining cooldown instead of overwriting it with the full duration
+        if (activePrediction == null) {
+            pendingRequestTicks = 0;
+            ClientStaminaData.clearPredictionSnapshot();
+        }
+        return true;
     }
 
     private static void reconcilePredictedDodge(
@@ -779,7 +786,7 @@ public final class ClientDodgeHandler {
         return computePitchFromVector(vel.x, vel.y, vel.z);
     }
 
-    private static float computePitchFromVector(double x, double y, double z) {
+    static float computePitchFromVector(double x, double y, double z) {
         double horizSpeed = Math.hypot(x, z);
         float pitch = (float) Math.toDegrees(Math.atan2(y, Math.max(0.20, horizSpeed)));
         return Mth.clamp(pitch, -65.0F, 65.0F);
@@ -853,6 +860,60 @@ public final class ClientDodgeHandler {
             nextRequestId = 1;
         }
         return id;
+    }
+
+    static void resetStateForTests() {
+        clientCooldownTicks = 0;
+        clientCoyoteTicks = 0;
+        pendingRequestTicks = 0;
+        clientSwimPoseTicks = 0;
+        clientSwimAirborne = false;
+        arcPitch = 0.0F;
+        prevArcPitch = 0.0F;
+        splashBlendTicks = 0;
+        splashStartOffset = 0.0F;
+        splashBlendOffset = 0.0F;
+        prevSplashBlendOffset = 0.0F;
+        nextRequestId = 1;
+        activePrediction = null;
+        activePredictionAgeTicks = 0;
+        TIMED_OUT_REQUEST_IDS.clear();
+        REMOTE_LEAPS.clear();
+        DOLPHIN_TILT_STACK.clear();
+        clearInputBuffer();
+        DodgeCameraHandler.clear();
+    }
+
+    static void beginPredictionForTests(int requestId, int cooldownTicks) {
+        activePrediction = new PredictedDodge(
+                requestId,
+                DodgeType.DASH_BACK,
+                new Vec3(0.0, 0.0, -1.0),
+                1.0,
+                0.1,
+                Vec3.ZERO,
+                false,
+                false
+        );
+        activePredictionAgeTicks = 0;
+        clientCooldownTicks = Math.max(0, cooldownTicks);
+        pendingRequestTicks = 0;
+    }
+
+    static void setPendingRequestTicksForTests(int ticks) {
+        pendingRequestTicks = Math.max(0, ticks);
+    }
+
+    static int getClientCooldownTicksForTests() {
+        return clientCooldownTicks;
+    }
+
+    static int getPendingRequestTicksForTests() {
+        return pendingRequestTicks;
+    }
+
+    static boolean hasActivePredictionForTests() {
+        return activePrediction != null;
     }
 
     private record RemoteLeapState(float pitch, float prevPitch, int ttlTicks) {

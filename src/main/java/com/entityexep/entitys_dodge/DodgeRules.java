@@ -91,12 +91,20 @@ public final class DodgeRules {
         return computeArmorFactor(player, settings.armorToughnessWeight());
     }
 
+    static double computeArmorFactor(double armor, double toughness, double toughnessWeight) {
+        double safeArmor = nonNegativeFinite(armor);
+        double safeToughness = nonNegativeFinite(toughness);
+        double safeWeight = nonNegativeFinite(toughnessWeight);
+        double denominator = 20.0 + 12.0 * safeWeight;
+        return Mth.clamp((safeArmor + safeToughness * safeWeight) / denominator, 0.0, 1.0);
+    }
+
     private static double computeArmorFactor(Player player, double toughnessWeight) {
-        double armor = Math.max(0.0, player.getArmorValue());
-        double weight = Math.max(0.0, toughnessWeight);
-        double toughness = Math.max(0.0, player.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
-        double denominator = 20.0 + 12.0 * weight;
-        return Mth.clamp((armor + toughness * weight) / denominator, 0.0, 1.0);
+        return computeArmorFactor(
+                player.getArmorValue(),
+                player.getAttributeValue(Attributes.ARMOR_TOUGHNESS),
+                toughnessWeight
+        );
     }
 
     public static int computeMaxStaminaCharges(Player player, Config.Snapshot settings) {
@@ -115,13 +123,25 @@ public final class DodgeRules {
 
     public static int computeEffectiveRegenTicks(Player player, Config.Snapshot settings) {
         double speedMultiplier = DodgeAttributes.getRegenSpeedMultiplier(player);
-        double regenSeconds = settings.staminaRegenSeconds() / speedMultiplier;
+        double armorFactor = settings.enableArmorWeight() ? computeArmorFactor(player, settings) : 0.0;
+        return computeEffectiveRegenTicks(settings, speedMultiplier, armorFactor, isWeakByHunger(player, settings));
+    }
+
+    static int computeEffectiveRegenTicks(
+            Config.Snapshot settings,
+            double speedMultiplier,
+            double armorFactor,
+            boolean weakByHunger
+    ) {
+        double safeSpeed = Double.isFinite(speedMultiplier) ? Math.max(0.1, speedMultiplier) : 1.0;
+        double regenSeconds = settings.staminaRegenSeconds() / safeSpeed;
         double ticks = Math.max(1.0, regenSeconds * 20.0);
 
         if (settings.enableArmorWeight()) {
-            ticks *= 1.0 + computeArmorFactor(player, settings) * settings.armorRegenPenaltyMax();
+            double safeArmorFactor = Double.isFinite(armorFactor) ? Mth.clamp(armorFactor, 0.0, 1.0) : 0.0;
+            ticks *= 1.0 + safeArmorFactor * settings.armorRegenPenaltyMax();
         }
-        if (isWeakByHunger(player, settings)) {
+        if (weakByHunger) {
             ticks *= settings.weakDodgeRegenPenalty();
         }
         return Math.max(1, (int) Math.round(ticks));
@@ -134,7 +154,29 @@ public final class DodgeRules {
             boolean onGround,
             boolean inWater
     ) {
-        double power = DodgeAttributes.getDodgePower(player, settings.dodgePower());
+        double basePower = DodgeAttributes.getDodgePower(player, settings.dodgePower());
+        double armorFactor = settings.enableArmorWeight() ? computeArmorFactor(player, settings) : 0.0;
+        return computeDodgePower(
+                basePower,
+                settings,
+                dodgeType,
+                onGround,
+                inWater,
+                armorFactor,
+                isWeakByHunger(player, settings)
+        );
+    }
+
+    static double computeDodgePower(
+            double basePower,
+            Config.Snapshot settings,
+            DodgeType dodgeType,
+            boolean onGround,
+            boolean inWater,
+            double armorFactor,
+            boolean weakByHunger
+    ) {
+        double power = nonNegativeFinite(basePower);
         if (dodgeType.isForwardRoll()) {
             power *= settings.rollForwardMultiplier();
         }
@@ -143,13 +185,18 @@ public final class DodgeRules {
         } else if (!onGround) {
             power *= settings.airDodgeMultiplier();
         }
-        if (isWeakByHunger(player, settings)) {
+        if (weakByHunger) {
             power *= settings.weakDodgeMultiplier();
         }
         if (settings.enableArmorWeight()) {
-            power *= 1.0 - computeArmorFactor(player, settings) * settings.armorPowerPenaltyMax();
+            double safeArmorFactor = Double.isFinite(armorFactor) ? Mth.clamp(armorFactor, 0.0, 1.0) : 0.0;
+            power *= 1.0 - safeArmorFactor * settings.armorPowerPenaltyMax();
         }
-        return Math.max(0.0, power);
+        return nonNegativeFinite(power);
+    }
+
+    private static double nonNegativeFinite(double value) {
+        return Double.isFinite(value) ? Math.max(0.0, value) : 0.0;
     }
 
     public static Vec3 resolveDodgeDirection(

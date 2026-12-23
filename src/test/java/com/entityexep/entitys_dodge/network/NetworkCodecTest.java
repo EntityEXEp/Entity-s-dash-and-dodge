@@ -7,7 +7,12 @@ import com.entityexep.entitys_dodge.DodgeRules;
 import com.entityexep.entitys_dodge.api.DodgeType;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import java.util.Optional;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
+import net.neoforged.neoforge.network.connection.ConnectionType;
 import org.junit.jupiter.api.Test;
 
 class NetworkCodecTest {
@@ -65,6 +70,22 @@ class NetworkCodecTest {
     }
 
     @Test
+    void rejectPayloadRoundTripsWithEmptyLiteralAndTranslatableMessages() {
+        assertRegistryRoundTrip(
+                DodgeRejectPayload.STREAM_CODEC,
+                new DodgeRejectPayload(7, Optional.empty())
+        );
+        assertRegistryRoundTrip(
+                DodgeRejectPayload.STREAM_CODEC,
+                new DodgeRejectPayload(8, Optional.of(Component.literal("Denied")))
+        );
+        assertRegistryRoundTrip(
+                DodgeRejectPayload.STREAM_CODEC,
+                new DodgeRejectPayload(9, Optional.of(Component.translatable("commands.entitys_dodge.max.set", "Alex", 5)))
+        );
+    }
+
+    @Test
     void clampsInvalidDodgeTypeOrdinals() {
         assertEquals(DodgeType.ROLL_FORWARD, new DodgeAnimSyncPayload(1, -5, false).dodgeType());
         assertEquals(DodgeType.DASH_RIGHT, new DodgeAnimSyncPayload(1, 99, false).dodgeType());
@@ -103,6 +124,22 @@ class NetworkCodecTest {
 
     private static <T> void assertRoundTrip(StreamCodec<ByteBuf, T> codec, T value) {
         ByteBuf buf = Unpooled.buffer();
+        try {
+            codec.encode(buf, value);
+            T decoded = codec.decode(buf);
+            assertEquals(value, decoded);
+            assertEquals(0, buf.readableBytes(), "Buffer should be fully consumed for " + value.getClass().getSimpleName());
+        } finally {
+            buf.release();
+        }
+    }
+
+    private static <T> void assertRegistryRoundTrip(StreamCodec<RegistryFriendlyByteBuf, T> codec, T value) {
+        RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(
+                Unpooled.buffer(),
+                RegistryAccess.EMPTY,
+                ConnectionType.NEOFORGE
+        );
         try {
             codec.encode(buf, value);
             T decoded = codec.decode(buf);

@@ -6,6 +6,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import java.util.Locale;
+import java.util.OptionalDouble;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -21,6 +22,7 @@ public final class DodgeCommand {
     private static final String AMOUNT_ARG = "amount";
     private static final String CMD_STAMINA_SET = "commands.entitys_dodge.stamina.set";
     private static final String CMD_STAMINA_MAX_SET = "commands.entitys_dodge.max.set";
+    private static final String CMD_STAMINA_MAX_INVALID_MULT = "commands.entitys_dodge.max.invalid_multiplier";
     private static final ResourceLocation COMMAND_MAX_MODIFIER_ID =
             ResourceLocation.fromNamespaceAndPath(EntitysDodge.MODID, "command_max_stamina");
 
@@ -181,7 +183,10 @@ public final class DodgeCommand {
             return 0;
         }
         int currentCharges = DodgeAPI.getStaminaCharges(target);
-        applyCommandBonusForTarget(instance, amount);
+        if (!applyCommandBonusForTarget(instance, amount)) {
+            source.sendFailure(Component.translatable(CMD_STAMINA_MAX_INVALID_MULT, target.getDisplayName()));
+            return 0;
+        }
 
         int newMax = DodgeAPI.getMaxStaminaCharges(target);
         DodgeAPI.setStaminaCharges(target, Math.min(newMax, currentCharges));
@@ -201,7 +206,10 @@ public final class DodgeCommand {
         int currentMax = DodgeAPI.getMaxStaminaCharges(target);
         int desiredMax = Math.clamp((long) currentMax + delta, 1, 20);
         int currentCharges = DodgeAPI.getStaminaCharges(target);
-        applyCommandBonusForTarget(instance, desiredMax);
+        if (!applyCommandBonusForTarget(instance, desiredMax)) {
+            source.sendFailure(Component.translatable(CMD_STAMINA_MAX_INVALID_MULT, target.getDisplayName()));
+            return 0;
+        }
 
         int newMax = DodgeAPI.getMaxStaminaCharges(target);
         int gainedMax = Math.max(0, newMax - currentMax);
@@ -233,9 +241,7 @@ public final class DodgeCommand {
         return newMax;
     }
 
-    private static void applyCommandBonusForTarget(AttributeInstance instance, int desiredValue) {
-        instance.removeModifier(COMMAND_MAX_MODIFIER_ID);
-
+    private static boolean applyCommandBonusForTarget(AttributeInstance instance, int desiredValue) {
         double addSum = 0.0;
         double baseMultSum = 0.0;
         double totalMult = 1.0;
@@ -251,17 +257,40 @@ public final class DodgeCommand {
             }
         }
 
+        OptionalDouble computed = computeCommandBonus(
+                instance.getBaseValue(),
+                addSum,
+                baseMultSum,
+                totalMult,
+                desiredValue
+        );
+        if (computed.isEmpty()) {
+            return false;
+        }
+        applyCommandBonusModifier(instance, computed.getAsDouble());
+        return true;
+    }
+
+    static OptionalDouble computeCommandBonus(
+            double baseValue,
+            double addSum,
+            double baseMultSum,
+            double totalMult,
+            int desiredValue
+    ) {
         double combinedMult = (1.0 + baseMultSum) * totalMult;
         if (!Double.isFinite(combinedMult) || Math.abs(combinedMult) < 1.0E-6) {
-            return;
+            return OptionalDouble.empty();
         }
-
-        double effectiveBase = instance.getBaseValue() + addSum;
+        double effectiveBase = baseValue + addSum;
+        if (!Double.isFinite(effectiveBase)) {
+            return OptionalDouble.empty();
+        }
         double bonus = (desiredValue / combinedMult) - effectiveBase;
         if (!Double.isFinite(bonus)) {
-            return;
+            return OptionalDouble.empty();
         }
-        applyCommandBonusModifier(instance, bonus);
+        return OptionalDouble.of(bonus);
     }
 
     private static void applyCommandBonusModifier(AttributeInstance instance, double bonus) {

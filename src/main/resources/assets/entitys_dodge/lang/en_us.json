@@ -19,6 +19,7 @@
   "commands.entitys_dodge.stamina.clamped": "Set dodge stamina for %s to %s / %s (capped at max capacity; use /dodge max set to change capacity).",
   "commands.entitys_dodge.max.set": "Set max dodge stamina capacity for %s to %s.",
   "commands.entitys_dodge.max.reset": "Reset max dodge stamina capacity for %s back to %s.",
+  "commands.entitys_dodge.max.invalid_multiplier": "Cannot change max dodge stamina for %s because active attribute modifiers cancel out or invalidate the multiplier.",
   "commands.entitys_dodge.info": "%s | Stamina: %s/%s | Regen: %ss | Cooldown: %ss | i-Frames: %ss | Base Power: %s",
 
   "entitys_dodge.configuration.title": "Entity's Dash & Dodge Config",
