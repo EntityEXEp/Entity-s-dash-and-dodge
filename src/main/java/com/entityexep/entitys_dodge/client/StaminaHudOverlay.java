@@ -39,7 +39,12 @@ public final class StaminaHudOverlay {
             return;
         }
 
-        if (ClientConfig.HIDE_HUD_WHEN_FULL.getAsBoolean() && ClientStaminaData.isFull()) {
+        boolean showCooldown = ClientConfig.SHOW_COOLDOWN_INDICATOR.getAsBoolean();
+        boolean showPerfectFlash = ClientConfig.SHOW_PERFECT_DODGE_FLASH.getAsBoolean();
+        boolean showEmptyFlash = ClientConfig.SHOW_EMPTY_STAMINA_FLASH.getAsBoolean();
+
+        if (ClientConfig.HIDE_HUD_WHEN_FULL.getAsBoolean()
+                && ClientStaminaData.isFull(showCooldown, showPerfectFlash, showEmptyFlash)) {
             return;
         }
 
@@ -53,14 +58,13 @@ public final class StaminaHudOverlay {
         int iconW = resolveWidth(icon, iconH, vertical);
         int spacing = ClientConfig.ARROW_SPACING.get();
 
-        boolean showCooldown = ClientConfig.SHOW_COOLDOWN_INDICATOR.getAsBoolean();
         float cooldownProgress = showCooldown
                 ? ClientStaminaData.getCooldownProgress(partialTick)
                 : 0.0F;
-        float flashProgress = ClientConfig.SHOW_PERFECT_DODGE_FLASH.getAsBoolean()
+        float flashProgress = showPerfectFlash
                 ? ClientStaminaData.getPerfectFlashProgress(partialTick)
                 : 0.0F;
-        float emptyFlashProgress = ClientConfig.SHOW_EMPTY_STAMINA_FLASH.getAsBoolean()
+        float emptyFlashProgress = showEmptyFlash
                 ? ClientStaminaData.getEmptyFlashProgress(partialTick)
                 : 0.0F;
 
@@ -336,8 +340,8 @@ public final class StaminaHudOverlay {
         int h = style.iconH();
         float opacity = style.opacity();
 
-        if (style.emptyFlashProgress() > 0.0F) {
-            int bgRgb = blendRgb(0xFFFFFF, EMPTY_FLASH_RGB, style.emptyFlashProgress() * 0.85F);
+        int bgRgb = applyEmptyFlashTint(0xFFFFFF, style.emptyFlashProgress(), 0.85F);
+        if (bgRgb != 0xFFFFFF) {
             applyRgbColor(graphics, bgRgb, opacity);
         } else {
             graphics.setColor(1.0F, 1.0F, 1.0F, opacity);
@@ -345,11 +349,13 @@ public final class StaminaHudOverlay {
         graphics.blit(bg.id(), x, y, w, h, 0.0F, 0.0F, bg.width(), bg.height(), bg.width(), bg.height());
 
         if (fill >= 0.999F) {
-            applyRgbColor(graphics, style.rgb(), opacity);
+            int fgRgb = applyEmptyFlashTint(style.rgb(), style.emptyFlashProgress(), 0.70F);
+            applyRgbColor(graphics, fgRgb, opacity);
             graphics.blit(fg.id(), x, y, w, h, 0.0F, 0.0F, fg.width(), fg.height(), fg.width(), fg.height());
         } else if (fill > 0.0F) {
             enableClip(graphics, x, y, w, h, fill, verticalFill);
-            applyRgbColor(graphics, style.rgb(), 0.80F * opacity);
+            int fgRgb = applyEmptyFlashTint(style.rgb(), style.emptyFlashProgress(), 0.70F);
+            applyRgbColor(graphics, fgRgb, 0.80F * opacity);
             graphics.blit(fg.id(), x, y, w, h, 0.0F, 0.0F, fg.width(), fg.height(), fg.width(), fg.height());
             graphics.disableScissor();
         }
@@ -376,20 +382,22 @@ public final class StaminaHudOverlay {
         }
         graphics.blit(tex.id(), x, y, w, h, 0.0F, 0.0F, tex.width(), tex.height(), tex.width(), tex.height());
 
+        boolean tintedOrFlashing = style.tintSingle() || style.flashProgress() > 0.0F;
         if (fill >= 0.999F) {
-            if (style.tintSingle() || style.flashProgress() > 0.0F) {
-                applyRgbColor(graphics, style.rgb(), opacity);
+            int fgBaseRgb = tintedOrFlashing ? style.rgb() : 0xFFFFFF;
+            int fgRgb = applyEmptyFlashTint(fgBaseRgb, style.emptyFlashProgress(), 0.70F);
+            if (fgRgb != 0xFFFFFF) {
+                applyRgbColor(graphics, fgRgb, opacity);
             } else {
                 graphics.setColor(1.0F, 1.0F, 1.0F, opacity);
             }
             graphics.blit(tex.id(), x, y, w, h, 0.0F, 0.0F, tex.width(), tex.height(), tex.width(), tex.height());
         } else if (fill > 0.0F) {
             enableClip(graphics, x, y, w, h, fill, verticalFill);
-            if (style.tintSingle() || style.flashProgress() > 0.0F) {
-                applyRgbColor(graphics, style.rgb(), 0.78F * opacity);
-            } else {
-                graphics.setColor(0.80F, 0.80F, 0.80F, 0.85F * opacity);
-            }
+            int fgBaseRgb = tintedOrFlashing ? style.rgb() : 0xCCCCCC;
+            int fgRgb = applyEmptyFlashTint(fgBaseRgb, style.emptyFlashProgress(), 0.70F);
+            float fgAlpha = (tintedOrFlashing ? 0.78F : 0.85F) * opacity;
+            applyRgbColor(graphics, fgRgb, fgAlpha);
             graphics.blit(tex.id(), x, y, w, h, 0.0F, 0.0F, tex.width(), tex.height(), tex.width(), tex.height());
             graphics.disableScissor();
         }
@@ -404,7 +412,8 @@ public final class StaminaHudOverlay {
             RenderStyle style
     ) {
         if (style.iconW() <= 2 || style.iconH() <= 2) {
-            int rgb = fill > 0.0F ? style.rgb() : 0x181C24;
+            int baseRgb = fill > 0.0F ? style.rgb() : 0x181C24;
+            int rgb = applyEmptyFlashTint(baseRgb, style.emptyFlashProgress(), 0.85F);
             int alpha = Math.clamp(Math.round((fill >= 0.999F ? 0xF2 : 0xA0) * style.opacity()), 0, 255);
             graphics.fill(x, y, x + style.iconW(), y + style.iconH(), (alpha << 24) | rgb);
             return;
@@ -517,6 +526,13 @@ public final class StaminaHudOverlay {
         int barRgb = blendRgb(style.rgb(), 0xFFFFFF, 0.35F);
         int barTop = topY + totalHeight - barH;
         graphics.fill(x, barTop, x + 1, topY + totalHeight, (fillAlpha << 24) | barRgb);
+    }
+
+    private static int applyEmptyFlashTint(int baseRgb, float emptyFlashProgress, float maxBlend) {
+        if (emptyFlashProgress <= 0.0F) {
+            return baseRgb;
+        }
+        return blendRgb(baseRgb, EMPTY_FLASH_RGB, emptyFlashProgress * maxBlend);
     }
 
     private static int blendRgb(int fromRgb, int toRgb, float factor) {

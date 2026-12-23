@@ -200,7 +200,7 @@ public final class DodgeRules {
             vy = direction.y * power;
         } else if (context.onGround()) {
             vy = Math.max(currentY, upwardLift);
-        } else if (currentY < 0.0 && settings.airDodgeFallDampening() > 0.0) {
+        } else if (!context.inWater() && currentY < 0.0 && settings.airDodgeFallDampening() > 0.0) {
             vy = currentY * (1.0 - Mth.clamp(settings.airDodgeFallDampening(), 0.0, 1.0));
         } else {
             vy = currentY;
@@ -211,7 +211,7 @@ public final class DodgeRules {
             player.resetFallDistance();
         } else if (!player.level().isClientSide()
                 && !context.inWater()
-                && currentY < 0.0
+                && player.getKnownMovement().y < 0.0 // ServerPlayer updates knownMovement, not deltaMovement
                 && player.fallDistance > 0.0F
                 && settings.airDodgeFallDampening() > 0.0
                 && settings.airDodgeFallDistanceReduction() > 0.0) {

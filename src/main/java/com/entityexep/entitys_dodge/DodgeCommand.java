@@ -204,8 +204,9 @@ public final class DodgeCommand {
         applyCommandBonusForTarget(instance, desiredMax);
 
         int newMax = DodgeAPI.getMaxStaminaCharges(target);
-        int nextCharges = delta > 0
-                ? Math.min(newMax, currentCharges + delta)
+        int gainedMax = Math.max(0, newMax - currentMax);
+        int nextCharges = gainedMax > 0
+                ? Math.min(newMax, currentCharges + gainedMax)
                 : Math.min(newMax, currentCharges);
         DodgeAPI.setStaminaCharges(target, nextCharges);
 
@@ -234,23 +235,33 @@ public final class DodgeCommand {
 
     private static void applyCommandBonusForTarget(AttributeInstance instance, int desiredValue) {
         instance.removeModifier(COMMAND_MAX_MODIFIER_ID);
-        double withoutCmd = instance.getValue();
-        double delta = desiredValue - withoutCmd;
-        if (Math.abs(delta) < 1.0E-6) {
-            return;
-        }
-        applyCommandBonusModifier(instance, delta);
-        double actual = instance.getValue();
-        if (Math.abs(actual - desiredValue) <= 1.0E-4) {
-            return;
-        }
-        // Compensate multiplicative modifiers when neither reading was clamped to attribute bounds
-        if (withoutCmd > 1.0 && withoutCmd < 20.0 && actual > 1.0 && actual < 20.0) {
-            double slope = (actual - withoutCmd) / delta;
-            if (Math.abs(slope) > 1.0E-6) {
-                applyCommandBonusModifier(instance, delta / slope);
+
+        double addSum = 0.0;
+        double baseMultSum = 0.0;
+        double totalMult = 1.0;
+
+        for (AttributeModifier modifier : instance.getModifiers()) {
+            if (COMMAND_MAX_MODIFIER_ID.equals(modifier.id())) {
+                continue;
+            }
+            switch (modifier.operation()) {
+                case ADD_VALUE -> addSum += modifier.amount();
+                case ADD_MULTIPLIED_BASE -> baseMultSum += modifier.amount();
+                case ADD_MULTIPLIED_TOTAL -> totalMult *= 1.0 + modifier.amount();
             }
         }
+
+        double combinedMult = (1.0 + baseMultSum) * totalMult;
+        if (!Double.isFinite(combinedMult) || Math.abs(combinedMult) < 1.0E-6) {
+            return;
+        }
+
+        double effectiveBase = instance.getBaseValue() + addSum;
+        double bonus = (desiredValue / combinedMult) - effectiveBase;
+        if (!Double.isFinite(bonus)) {
+            return;
+        }
+        applyCommandBonusModifier(instance, bonus);
     }
 
     private static void applyCommandBonusModifier(AttributeInstance instance, double bonus) {

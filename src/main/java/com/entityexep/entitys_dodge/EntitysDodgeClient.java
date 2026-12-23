@@ -115,6 +115,9 @@ public class EntitysDodgeClient {
             }
             clearAllLastTapTicks();
             syncMovementKeyDownStates(mc);
+            if (!mc.isPaused()) {
+                ClientDodgeHandler.tickClientCoyoteTime(player);
+            }
             return;
         }
 
@@ -136,6 +139,9 @@ public class EntitysDodgeClient {
         } else {
             syncMovementKeyDownStates(mc);
         }
+
+        // Update coyote time after consuming dodge inputs so client and server both allow 2 full grace ticks
+        ClientDodgeHandler.tickClientCoyoteTime(player);
     }
 
     private static void handleDoubleTapInput(Minecraft mc, LocalPlayer player) {

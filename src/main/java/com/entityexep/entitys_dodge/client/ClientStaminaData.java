@@ -261,11 +261,30 @@ public final class ClientStaminaData {
         return cooldownTicks;
     }
 
+    /**
+     * Checks whether stamina is full with no active cooldown or flashes.
+     * Kept independent from {@code ClientConfig} so state checks remain safe before
+     * client config loading and in headless unit tests.
+     */
     public static boolean isFull() {
-        return charges >= maxCharges
-                && cooldownTicks <= 0
-                && emptyFlashTicks <= 0
-                && perfectFlashTicks <= 0;
+        return isFull(true, true, true);
+    }
+
+    public static boolean isFull(
+            boolean includeCooldown,
+            boolean includePerfectFlash,
+            boolean includeEmptyFlash
+    ) {
+        if (charges < maxCharges) {
+            return false;
+        }
+        if (includeCooldown && cooldownTicks > 0) {
+            return false;
+        }
+        if (includeEmptyFlash && emptyFlashTicks > 0) {
+            return false;
+        }
+        return !includePerfectFlash || perfectFlashTicks <= 0;
     }
 
     public static boolean hasCharge() {

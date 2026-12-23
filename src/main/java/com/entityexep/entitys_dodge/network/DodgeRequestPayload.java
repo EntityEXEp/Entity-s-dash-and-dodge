@@ -56,6 +56,9 @@ public record DodgeRequestPayload(
         if (!(context.player() instanceof ServerPlayer player)) {
             return;
         }
+        if (!DodgeEvents.tryAcquireRequestProcess(player)) {
+            return;
+        }
 
         Config.Snapshot settings = ServerWorldConfig.getEffectiveSnapshot();
         if (!canProcessRequest(player, payload, settings)) {
@@ -70,6 +73,11 @@ public record DodgeRequestPayload(
                 return;
             }
             fwd = -1;
+        }
+
+        if (!DodgeEvents.hasFailedEventToken(player)) {
+            reject(player, payload.requestId(), null, true);
+            return;
         }
 
         int coyoteTicks = player.getData(DodgeAttachments.COYOTE_TICKS);
@@ -119,6 +127,7 @@ public record DodgeRequestPayload(
         DodgeEvent.CanDodge canEvent = new DodgeEvent.CanDodge(player, dodgeType, onGround, inWater, swimming);
         NeoForge.EVENT_BUS.post(canEvent);
         if (canEvent.isCanceled()) {
+            DodgeEvents.consumeFailedEventToken(player);
             reject(player, requestId, canEvent.getDenyMessage(), true);
             return true;
         }
@@ -170,12 +179,14 @@ public record DodgeRequestPayload(
                 || !Double.isFinite(finalPower)
                 || finalPower <= 0.0
                 || !Double.isFinite(finalLift)) {
+            DodgeEvents.consumeFailedEventToken(player);
             reject(player, payload.requestId(), null, true);
             return;
         }
 
         int finalCost = infinite ? 0 : Math.max(0, preEvent.getStaminaCost());
         if (finalCost > charges) {
+            DodgeEvents.consumeFailedEventToken(player);
             reject(player, payload.requestId(), null, true);
             return;
         }
@@ -230,7 +241,10 @@ public record DodgeRequestPayload(
         if (allowResync && DodgeEvents.tryAcquireRejectResync(player)) {
             DodgeEvents.syncStamina(player, false);
         }
-        PacketDistributor.sendToPlayer(player, new DodgeRejectPayload(requestId, Optional.ofNullable(denyMessage)));
+        Component safeMessage = denyMessage != null && DodgeEvents.tryAcquireDenyMessage(player)
+                ? denyMessage
+                : null;
+        PacketDistributor.sendToPlayer(player, new DodgeRejectPayload(requestId, Optional.ofNullable(safeMessage)));
     }
 
     private static void applyDodgeState(

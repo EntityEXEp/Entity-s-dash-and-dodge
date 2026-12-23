@@ -104,7 +104,8 @@ public abstract class DodgeEvent extends PlayerEvent {
     /**
      * Fired on the server before a dodge is executed.
      * Cancel this event to prevent the dodge, or adjust its direction, power, upward lift,
-     * stamina cost, cooldown, and i-frames.
+     * stamina cost, cooldown, and i-frames. Note: setting {@code power <= 0.0} (or supplying
+     * non-finite {@code power} or {@code upwardLift}) also rejects the dodge.
      */
     @SuppressWarnings("java:S110") // Inheriting from NeoForge's PlayerEvent already has 5 ancestors
     public static class Pre extends DodgeEvent implements ICancellableEvent {
@@ -304,7 +305,8 @@ public abstract class DodgeEvent extends PlayerEvent {
      * Canceling suppresses only the current reward and does not prevent a later hit within the
      * same i-frame window from firing {@code Perfect} again. Calling
      * {@link #setGrantSpeedBoost(boolean) setGrantSpeedBoost(true)} only takes effect when
-     * {@code speedBoostTicks > 0}.
+     * {@code speedBoostTicks > 0}, and calling {@link #setGrantSpeedBoost(boolean) setGrantSpeedBoost(false)}
+     * stays respected even if {@link #setSpeedBoostTicks(int)} is called afterward.
      */
     @SuppressWarnings("java:S110") // Inheriting from NeoForge's PlayerEvent already has 5 ancestors
     public static class Perfect extends DodgeEvent implements ICancellableEvent {
@@ -313,6 +315,7 @@ public abstract class DodgeEvent extends PlayerEvent {
         private int staminaRefund;
         private int speedBoostTicks;
         private boolean grantSpeedBoost;
+        private boolean speedBoostDisabledByListener;
         private boolean spawnParticles;
         private boolean playSound;
 
@@ -346,6 +349,7 @@ public abstract class DodgeEvent extends PlayerEvent {
             this.staminaRefund = Math.max(0, options.staminaRefund());
             this.speedBoostTicks = Math.max(0, options.speedBoostTicks());
             this.grantSpeedBoost = options.grantSpeedBoost() && this.speedBoostTicks > 0;
+            this.speedBoostDisabledByListener = false;
             this.spawnParticles = options.spawnParticles();
             this.playSound = options.playSound();
         }
@@ -372,7 +376,11 @@ public abstract class DodgeEvent extends PlayerEvent {
 
         public void setSpeedBoostTicks(int speedBoostTicks) {
             this.speedBoostTicks = Math.max(0, speedBoostTicks);
-            this.grantSpeedBoost = this.speedBoostTicks > 0;
+            if (this.speedBoostTicks == 0) {
+                this.grantSpeedBoost = false;
+            } else if (!this.speedBoostDisabledByListener) {
+                this.grantSpeedBoost = true;
+            }
         }
 
         public boolean shouldGrantSpeedBoost() {
@@ -381,6 +389,7 @@ public abstract class DodgeEvent extends PlayerEvent {
 
         public void setGrantSpeedBoost(boolean grantSpeedBoost) {
             this.grantSpeedBoost = grantSpeedBoost;
+            this.speedBoostDisabledByListener = !grantSpeedBoost;
         }
 
         public boolean shouldSpawnParticles() {

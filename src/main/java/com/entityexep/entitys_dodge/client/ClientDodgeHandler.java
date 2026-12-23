@@ -30,15 +30,17 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class ClientDodgeHandler {
     private static final int REQUEST_TIMEOUT_TICKS = 8;
-    private static final int STALE_SYNC_GUARD_MAX_TICKS = 10;
     private static final int PREDICTION_TIMEOUT_TICKS = 20;
+    private static final int STALE_SYNC_GUARD_MAX_TICKS = PREDICTION_TIMEOUT_TICKS;
+    private static final int MAX_TIMED_OUT_REQUEST_IDS = 8;
     private static final int REJECT_RESTORE_VEL_MAX_TICKS = 3;
     private static final int SWIM_LAUNCH_WINDOW_TICKS = 10;
     private static final int SPLASH_BLEND_DURATION_TICKS = 8;
     private static final float SPLASH_BLEND_DURATION_F = 8.0F;
 
     private static final Map<Integer, RemoteLeapState> REMOTE_LEAPS = new ConcurrentHashMap<>();
-    private static final Deque<PoseStack> DOLPHIN_TILT_STACK = new ArrayDeque<>();
+    private static final Deque<TiltFrame> DOLPHIN_TILT_STACK = new ArrayDeque<>();
+    private static final Deque<Integer> TIMED_OUT_REQUEST_IDS = new ArrayDeque<>();
 
     private static int clientCooldownTicks = 0;
     private static int clientCoyoteTicks = 0;
@@ -57,7 +59,6 @@ public final class ClientDodgeHandler {
     private static int nextRequestId = 1;
     private static PredictedDodge activePrediction = null;
     private static int activePredictionAgeTicks = 0;
-    private static int lastTimedOutRequestId = 0;
 
     private ClientDodgeHandler() {
     }
@@ -103,9 +104,10 @@ public final class ClientDodgeHandler {
 
         boolean infinite = player.isCreative() && settings.infiniteStaminaInCreative();
         boolean hasStamina = infinite || ClientStaminaData.hasCharge();
+        int effectiveCoyote = getEffectiveCoyoteTicks(player);
         if (isDodgeBlocked()
                 && hasStamina
-                && DodgeRules.canDodgeInState(player, settings, isSwimLeaping(), clientCoyoteTicks)) {
+                && DodgeRules.canDodgeInState(player, settings, isSwimLeaping(), effectiveCoyote)) {
             int bufferMax = ClientConfig.INPUT_BUFFER_TICKS.get();
             if (bufferMax > 0) {
                 inputBufferTicks = bufferMax;
@@ -143,14 +145,15 @@ public final class ClientDodgeHandler {
             fwd = -1;
         }
 
-        if (!DodgeRules.canDodgeInState(player, settings, isSwimLeaping(), clientCoyoteTicks)) {
+        int effectiveCoyote = getEffectiveCoyoteTicks(player);
+        if (!DodgeRules.canDodgeInState(player, settings, isSwimLeaping(), effectiveCoyote)) {
             if (flashIfUnavailable && DodgeRules.isBlockedByHunger(player, settings)) {
                 ClientStaminaData.triggerEmptyFlash();
             }
             return false;
         }
 
-        return dispatchValidatedDodge(player, settings, fwd, str, infinite);
+        return dispatchValidatedDodge(player, settings, fwd, str, infinite, effectiveCoyote);
     }
 
     private static boolean dispatchValidatedDodge(
@@ -158,10 +161,11 @@ public final class ClientDodgeHandler {
             Config.Snapshot settings,
             int fwd,
             int str,
-            boolean infinite
+            boolean infinite,
+            int effectiveCoyote
     ) {
         DodgeType dodgeType = DodgeType.fromInput(fwd, str);
-        boolean effectiveOnGround = DodgeRules.isEffectivelyOnGround(player, clientCoyoteTicks);
+        boolean effectiveOnGround = DodgeRules.isEffectivelyOnGround(player, effectiveCoyote);
         DodgeRules.DodgeContext ctx = new DodgeRules.DodgeContext(
                 effectiveOnGround,
                 player.isInWater(),
@@ -268,8 +272,7 @@ public final class ClientDodgeHandler {
             return;
         }
 
-        if (payload.requestId() == lastTimedOutRequestId && lastTimedOutRequestId != 0) {
-            lastTimedOutRequestId = 0;
+        if (consumeTimedOutRequestId(payload.requestId())) {
             if (activePrediction == null) {
                 pendingRequestTicks = 0;
                 clientCooldownTicks = Math.max(1, payload.cooldownTicks());
@@ -316,11 +319,12 @@ public final class ClientDodgeHandler {
             DodgeRules.DodgeContext ctx,
             PredictedDodge prediction
     ) {
+        boolean swimDodge = ctx.inWater() && ctx.swimming();
+        boolean swimChanged = swimDodge != prediction.swimDodge();
         boolean modifiedByServer = Math.abs(motion.power() - prediction.power()) > 0.05
                 || Math.abs(motion.upwardLift() - prediction.upwardLift()) > 0.05
                 || direction.distanceToSqr(prediction.direction()) > 0.02;
         if (modifiedByServer) {
-            boolean swimDodge = ctx.inWater() && ctx.swimming();
             double preReconcileY = player.getDeltaMovement().y;
             DodgeRules.applyDodgeMotion(player, direction, motion.power(), motion.upwardLift(), settings, ctx);
             if (prediction.airDampened() && !ctx.onGround() && !swimDodge) {
@@ -328,10 +332,17 @@ public final class ClientDodgeHandler {
                 player.setDeltaMovement(corrected.x, preReconcileY, corrected.z);
             }
         }
-        if (dodgeType != prediction.dodgeType()) {
-            boolean swimDodge = ctx.inWater() && ctx.swimming();
+        if (dodgeType != prediction.dodgeType() || swimChanged) {
             DodgeCameraHandler.startDodge(dodgeType, ctx.inWater(), swimDodge);
             DodgeAnimationHandler.playDodge(player, dodgeType, swimDodge);
+        }
+        if (swimChanged) {
+            if (swimDodge) {
+                startClientSwimPose(player, settings);
+            } else {
+                clearClientSwimPose(player);
+                clearSplashBlend();
+            }
         }
     }
 
@@ -351,10 +362,9 @@ public final class ClientDodgeHandler {
     }
 
     private static boolean handleTimedOutRejection(LocalPlayer player, int requestId, Component denyMessage) {
-        if (requestId != lastTimedOutRequestId || lastTimedOutRequestId == 0) {
+        if (!consumeTimedOutRequestId(requestId)) {
             return false;
         }
-        lastTimedOutRequestId = 0;
         showDenyMessage(player, denyMessage);
         return true;
     }
@@ -424,17 +434,20 @@ public final class ClientDodgeHandler {
         if (activePrediction != null) {
             activePredictionAgeTicks++;
             if (activePredictionAgeTicks > PREDICTION_TIMEOUT_TICKS) {
-                lastTimedOutRequestId = activePrediction.requestId();
+                recordTimedOutRequestId(activePrediction.requestId());
                 activePrediction = null;
                 activePredictionAgeTicks = 0;
                 ClientStaminaData.rollbackPrediction();
                 clientCooldownTicks = Math.max(0, ClientStaminaData.getCooldownTicks());
+                DodgeCameraHandler.clear();
                 clearClientSwimPose(player);
                 clearSplashBlend();
+                if (player != null) {
+                    DodgeAnimationHandler.stopDodge(player);
+                }
             }
         }
 
-        tickClientCoyoteTime(player);
         tickClientSwimPose(player);
         tickSplashBlend(player);
         tickRemoteLeaps();
@@ -453,7 +466,7 @@ public final class ClientDodgeHandler {
         }
     }
 
-    private static void tickClientCoyoteTime(LocalPlayer player) {
+    public static void tickClientCoyoteTime(LocalPlayer player) {
         boolean invalid = player == null
                 || !player.isAlive()
                 || player.isSpectator()
@@ -475,13 +488,24 @@ public final class ClientDodgeHandler {
             return;
         }
         double dy = player.getY() - player.yo;
-        if (player.input.jumping || dy > 0.08 || player.fallDistance > 1.5F) {
+        if (player.input.jumping || dy > 0.08 || Math.abs(dy) > 1.0 || player.fallDistance > 1.5F) {
             clientCoyoteTicks = 0;
             return;
         }
         if (clientCoyoteTicks > 0) {
             clientCoyoteTicks--;
         }
+    }
+
+    private static int getEffectiveCoyoteTicks(LocalPlayer player) {
+        if (player == null || player.onGround() || clientCoyoteTicks <= 0) {
+            return clientCoyoteTicks;
+        }
+        double dy = player.getY() - player.yo;
+        if (player.input.jumping || dy > 0.08 || Math.abs(dy) > 1.0 || player.fallDistance > 1.5F) {
+            return 0;
+        }
+        return clientCoyoteTicks;
     }
 
     private static void tickRemoteLeaps() {
@@ -569,7 +593,7 @@ public final class ClientDodgeHandler {
         float bodyYaw = player.yBodyRotO + partialTick * Mth.wrapDegrees(player.yBodyRot - player.yBodyRotO);
         PoseStack poseStack = event.getPoseStack();
         poseStack.pushPose();
-        DOLPHIN_TILT_STACK.push(poseStack);
+        DOLPHIN_TILT_STACK.push(new TiltFrame(poseStack, player.getId()));
 
         poseStack.translate(0.0F, 0.3F, 0.0F);
         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - bodyYaw));
@@ -596,8 +620,9 @@ public final class ClientDodgeHandler {
     }
 
     public static void onRenderPlayerPost(RenderPlayerEvent.Post event) {
-        if (!DOLPHIN_TILT_STACK.isEmpty() && DOLPHIN_TILT_STACK.peek() == event.getPoseStack()) {
-            DOLPHIN_TILT_STACK.pop().popPose();
+        TiltFrame top = DOLPHIN_TILT_STACK.peek();
+        if (top != null && top.poseStack() == event.getPoseStack() && top.entityId() == event.getEntity().getId()) {
+            DOLPHIN_TILT_STACK.pop().poseStack().popPose();
         }
     }
 
@@ -785,7 +810,7 @@ public final class ClientDodgeHandler {
     }
 
     public static boolean isDodgeBlocked() {
-        return clientCooldownTicks > 0 || pendingRequestTicks > 0;
+        return clientCooldownTicks > 0 || pendingRequestTicks > 0 || activePrediction != null;
     }
 
     public static void clear() {
@@ -794,7 +819,7 @@ public final class ClientDodgeHandler {
         pendingRequestTicks = 0;
         activePrediction = null;
         activePredictionAgeTicks = 0;
-        lastTimedOutRequestId = 0;
+        TIMED_OUT_REQUEST_IDS.clear();
         REMOTE_LEAPS.clear();
         DOLPHIN_TILT_STACK.clear();
         clearInputBuffer();
@@ -807,6 +832,21 @@ public final class ClientDodgeHandler {
         }
     }
 
+    private static void recordTimedOutRequestId(int requestId) {
+        if (requestId == 0) {
+            return;
+        }
+        TIMED_OUT_REQUEST_IDS.remove(requestId);
+        while (TIMED_OUT_REQUEST_IDS.size() >= MAX_TIMED_OUT_REQUEST_IDS) {
+            TIMED_OUT_REQUEST_IDS.removeFirst();
+        }
+        TIMED_OUT_REQUEST_IDS.addLast(requestId);
+    }
+
+    private static boolean consumeTimedOutRequestId(int requestId) {
+        return requestId != 0 && TIMED_OUT_REQUEST_IDS.remove(requestId);
+    }
+
     private static int allocateRequestId() {
         int id = nextRequestId++;
         if (nextRequestId <= 0) {
@@ -816,6 +856,9 @@ public final class ClientDodgeHandler {
     }
 
     private record RemoteLeapState(float pitch, float prevPitch, int ttlTicks) {
+    }
+
+    private record TiltFrame(PoseStack poseStack, int entityId) {
     }
 
     private record PredictedDodge(
